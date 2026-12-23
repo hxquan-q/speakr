@@ -1,0 +1,46 @@
+# Git
+.git
+.gitignore
+
+# Docker
+.dockerignore
+Dockerfile
+docker-compose*.yml
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+venv/
+.venv/
+*.egg-info/
+
+# Local scratch and local tool cache
+.build-tools/
+.cache/
+node_modules/
+temp/
+
+# Data directories (mounted as volumes at runtime)
+data/
+uploads/
+instance/
+exports/
+auto-process/
+
+# Tests and CI
+tests/
+.github/
+.migrate/
+static/js/**/*.test.js
+static/js/**/*-test-harness.js
+
+# Local-only static build input cache (needed inside image build: .183-build/esbuild-linux-x64)
+.build-tools/
+
+# Never ignore these: prebuilt locally on Windows and copied into image
+!static/vendor
+!static/css/tailwind.css
+!.183-build
+!.183-build/esbuild-linux-x64

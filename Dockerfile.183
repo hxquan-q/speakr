@@ -1,0 +1,57 @@
+# Dockerfile.183 — build on 183.36.30.83 without Docker Hub / GitHub / npmjs pulls.
+# Base image is already cached locally on 183 (python:3.12-slim, Debian 13 trixie).
+# Prebuilt locally before sync: static/vendor, static/css/tailwind.css, .183-build/esbuild-linux-x64.
+
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_INDEX_URL=https://mirrors.ustc.edu.cn/pypi/simple \
+    PIP_DEFAULT_TIMEOUT=60 \
+    TZ=Asia/Shanghai
+
+WORKDIR /app
+
+# Use USTC Debian mirror (fastest measured from 183; apt verifies GPG signatures)
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+      sed -i 's|https://deb.debian.org|https://mirrors.ustc.edu.cn|g; s|http://deb.debian.org|https://mirrors.ustc.edu.cn|g' /etc/apt/sources.list.d/debian.sources; \
+    fi; \
+    if [ -f /etc/apt/sources.list ]; then \
+      sed -i 's|https://deb.debian.org|https://mirrors.ustc.edu.cn|g; s|http://deb.debian.org|https://mirrors.ustc.edu.cn|g' /etc/apt/sources.list; \
+    fi; \
+    apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 update && \
+    apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 install -y --no-install-recommends ffmpeg curl ca-certificates tzdata bash && \
+    ffmpeg -version | head -1 && \
+    rm -rf /var/lib/apt/lists/*
+
+# Python dependencies from requirements.txt pins (prebuilt cp312 wheels) + doc parsing & BM25
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --prefer-binary -r requirements.txt && \
+    pip install --no-cache-dir --prefer-binary "markitdown[pdf,docx,xlsx]" rank-bm25
+
+# Official esbuild 0.28.2 Linux x64 binary (verified against upstream tgz sha256 on host)
+COPY .183-build/esbuild-linux-x64 /usr/local/bin/esbuild
+RUN chmod +x /usr/local/bin/esbuild && /usr/local/bin/esbuild --version
+
+# Application source plus prebuilt static/vendor and static/css/tailwind.css
+COPY . .
+
+# JS bundling (upstream scripts/build_js.sh, offline with local esbuild)
+RUN chmod +x scripts/build_js.sh scripts/docker-entrypoint.sh && \
+    ESBUILD_BIN=/usr/local/bin/esbuild sh scripts/build_js.sh
+
+ENV FLASK_APP=src/app.py \
+    SQLALCHEMY_DATABASE_URI=sqlite:////data/instance/transcriptions.db \
+    UPLOAD_FOLDER=/data/uploads \
+    PYTHONPATH=/app \
+    HF_HOME=/data/instance/huggingface
+
+RUN mkdir -p /data/uploads /data/instance && chmod 755 /data/uploads /data/instance
+COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
+EXPOSE 8899
+
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["gunicorn", "--workers", "3", "--worker-class", "gthread", "--threads", "8", "--bind", "0.0.0.0:8899", "--timeout", "600", "--no-control-socket", "src.app:app"]
