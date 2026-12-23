@@ -1,0 +1,35 @@
+services:
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.183
+    image: meeting-minutes:local
+    container_name: meeting-minutes-app
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:38899:8899"
+    env_file:
+      - .env
+    environment:
+      http_proxy: ""
+      https_proxy: ""
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      all_proxy: ""
+      ALL_PROXY: ""
+      no_proxy: "*"
+      NO_PROXY: "*"
+      TZ: Asia/Shanghai
+    volumes:
+      - ./data/instance:/data/instance
+      - ./data/uploads:/data/uploads
+    cpus: "4.0"
+    mem_limit: 4g
+
+networks:
+  default:
+    name: meeting-minutes-net
+    ipam:
+      config:
+        - subnet: 10.250.77.0/24
+          gateway: 10.250.77.1
