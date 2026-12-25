@@ -10,6 +10,7 @@ import { copySpanLabel } from './modules/utils/copy-span.js';
 import { isPipelineStatus, isSettledStatus } from './modules/utils/recording-status.js';
 import { useUpload } from './modules/composables/upload.js';
 import { useMeetingBot } from './modules/composables/meeting-bot.js';
+import { useOssImport } from './modules/composables/oss-import.js';
 import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
 import { useUiTheme } from './modules/composables/ui-theme.js';
@@ -2899,6 +2900,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             const { liveMeetingCards, endedMeetingCards, meetingQueuePart,
                 dismissMeetingCardsWhere } = meetingBotComposable;
+            // Import from OSS (composables/oss-import.js): the admin button in
+            // the header and the dialog (components/oss-import-modal.html).
+            // A recording created by the server is shown in the list at once
+            // (utils.onServerRecordingQueued is assigned below, before any click).
+            const ossImportComposable = useOssImport({
+                csrfToken,
+                onImported: () => utils.onServerRecordingQueued(),
+            });
             // The tab shown: a remembered "Record a meeting" is Upload files
             // while the meeting bot is not offered; a remembered "Record" is
             // Upload files while browser recording is disabled.
@@ -5641,6 +5650,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ...bulkOperationsComposable,
                 ...phoneLayoutComposable,
                 ...meetingBotComposable,
+                ...ossImportComposable,
                 ...recordingRulesComposable,
                 ...listFiltersComposable,
                 ...shortcutsComposable,

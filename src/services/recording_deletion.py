@@ -97,6 +97,11 @@ def delete_recording_completely(recording, storage=None, strict_media=False, rea
     from src.models import SpeakerVoiceSample
     SpeakerVoiceSample.query.filter_by(recording_id=recording_id).update({'recording_id': None})
 
+    # The OSS import ledger keeps its row (status imported) after the
+    # recording is gone, so the object is not offered or imported again;
+    # only the pointer is cleared (SQLite does not apply SET NULL).
+    clear_recording_links(recording_id)
+
     forget_recording_sessions(recording_id)
 
     # A transcription still running on the WhisperX ASR service is cancelled
@@ -139,6 +144,23 @@ def delete_recording_completely(recording, storage=None, strict_media=False, rea
         mark_export_as_deleted(recording_id)
     except Exception as e:
         current_app.logger.warning(f"Marking export as deleted failed for recording {recording_id}: {e}")
+
+
+def clear_recording_links(recording_id):
+    """Clear what points at a recording that is going away, before the row
+    itself is deleted. The caller commits.
+
+    The OSS import ledger keeps its row (status imported) so the object is
+    not offered or imported again; only the pointer is cleared (SQLite does
+    not apply SET NULL). External refs are declared ON DELETE CASCADE, which
+    SQLite does not run; left behind, they would attach to the next
+    recording reusing the id and the OSS import crash-window lookup could
+    trust the wrong one. job_actions.delete() shares this with
+    delete_recording_completely() for a failed OSS recording's job.
+    """
+    from src.models import OssAutoImportObject, RecordingExternalRef
+    OssAutoImportObject.query.filter_by(recording_id=recording_id).update({'recording_id': None})
+    RecordingExternalRef.query.filter_by(recording_id=recording_id).delete(synchronize_session=False)
 
 
 def forget_recording_sessions(recording_id):

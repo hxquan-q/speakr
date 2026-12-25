@@ -1,0 +1,323 @@
+{
+  "schema_version": 1,
+  "axis": "spec",
+  "feature": "oss-auto-import",
+  "reviewed_at": "2026-12-25T22:10:00+08:00",
+  "review_base": "77a018d2604ebea26b7de6c4f6c983b2fe1c2acd",
+  "scope_source": "git+fixes+notes",
+  "sources": [
+    "docs/devflow/oss-auto-import/00-requirement.md",
+    "docs/devflow/oss-auto-import/01-spec.md",
+    "docs/devflow/oss-auto-import/02-plan.md",
+    "docs/devflow/oss-auto-import/03-tickets/T01.md",
+    "docs/devflow/oss-auto-import/03-tickets/T02.md",
+    "docs/devflow/oss-auto-import/04-impl/T01-notes.md",
+    "docs/devflow/oss-auto-import/04-impl/T02-notes.md",
+    "docs/devflow/oss-auto-import/05-tests.md",
+    "docs/devflow/oss-auto-import/06-review-fixes.md",
+    "docs/devflow/oss-auto-import/06-review-spec.json",
+    "docs/devflow/oss-auto-import/STATE.md",
+    "<dev-flow-skill>/references/checkpoints.md",
+    "<dev-flow-skill>/references/artifact-contract.md",
+    "tests/test_unified_header.py",
+    "tests/e2e/test_phone_layout_ui.py"
+  ],
+  "summary": {
+    "acs_checked": 10,
+    "not_do_checked": 5,
+    "files_in_scope": 38,
+    "reviewed_files": 37,
+    "skipped_files": 1
+  },
+  "fix_impact": {
+    "status": "issues_found",
+    "items": [
+      {
+        "path": "src/services/recording_deletion.py",
+        "symbol": "clear_recording_links(recording_id) / delete_recording_completely",
+        "checked": "调用方 delete_recording_completely(L103) 与 job_actions.delete(src/services/job_actions.py:362) 均在 db.session.delete(recording) 前、同一 session 提交前调用；helper 内容与 Round 1 内联的两条语句一致（置空台账 recording_id + 删该录音全部 RecordingExternalRef）；其余直接删 recording 的路径 upload_cancel.discard_unannounced_recording 与 recording_sessions 占位回滚不可能带 OSS 台账/外部引用，无需改；外部引用消费者 webhook_dispatch 排除 recording.deleted、find_existing_recording 校验 Recording 存在且属管理员；回归 test_recording_deletion/test_api_v1_external_refs/test_webhooks_include_shared 等 43/287 条通过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_actions.py",
+        "symbol": "delete() 调 clear_recording_links",
+        "checked": "同函数 L347-375：删 ProcessingJob→clear_recording_links→forget_recording_sessions→delete_attachment_files→db.session.delete(recording)→audit 'admin.job.deleted'(recording_deleted)→commit 顺序与审计字段未变；行数 482≤500；test_job_actions_owner/test_job_actions_paths/audit 相关回归通过；对所有 system 的 RecordingExternalRef 一并清理与模型 ON DELETE CASCADE 声明一致（F6 已按此裁定）。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/oss_import.py",
+        "symbol": "_ingest(): response, status = result (L300)",
+        "checked": "核对 src/services/recording_ingestion.py::ingest 的各 return 均为 (response, status) 元组（jsonify(...), code；build_ingestion_response；storage_quota 的 response()；handle_duplicate_replay/handle_unique_conflict 同型），无单对象返回；F2 去除的回落分支确无可达场景；118 条 OSS 测试通过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/oss_import.py",
+        "symbol": "错误日志（_read_head L240、_ingest L298、_run_import L322、import_one L362）与 oss_import_ledger L134",
+        "checked": "全文件 grep 无 exc_info；日志仅记 type(exc).__name__ 与固定文案，不含对象 key/文件名/endpoint/bucket/异常原文；与 AC-10 及同模块 HEAD/下载日志写法一致。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/api/oss_import.py",
+        "symbol": "_logged_failure (L121-133)",
+        "checked": "不再调用共享 route_errors.internal_error；流程为 rollback→error_reference→logger.error(ref, method, path, type(exc).__name__)→api_error('unexpected_error_ref', ref)+error_id→500；响应体/状态码与改动前及 test_unexpected_exception_becomes_500_without_exception_text 一致；共享 route_errors.py 未改，其它路由不受影响；两处 try 只包 list_pending_files/import_keys，json_object_body 等 400 校验路径不经过此函数；行数 133≤500。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/oss_import.py",
+        "symbol": "_ingest_form / _run_import（AC-4 日期顺序）",
+        "checked": "creation_time→OSS LastModified→now 顺序保持：仅当 get_creation_date(local_path, use_file_mtime=False) 为 None 且 last_modified 非空时传 file_last_modified 毫秒；文件名日期仍由 ingest 分支优先；test_oss_import_dates 3 条通过；recording_source.local_path() 只做 stage() 不暴露 bucket/key。",
+        "verdict": "ok"
+      },
+      {
+        "path": "templates/components/phone/list-sheets.html",
+        "symbol": "data-phone-oss-import 菜单入口",
+        "checked": "Jinja 门控与 header-controls 同一 show_oss_import_button（undefined/false 不渲染）；include 链 list-sheets←sidebar←index.html 唯一；@click 调用的 closePhoneSheet（phone-layout.js）与 openOssImport（app.modular.js 根实例展开 ossImportComposable）均存在；test_phone_layout_markup 与 e2e test_phone_layout_ui 的菜单项断言为子集/包含，不会因新增一项失败；05-tests R2 375 浏览器验证入口可点、弹窗可开且无横向溢出。",
+        "verdict": "ok"
+      },
+      {
+        "path": "static/js/modules/composables/oss-import.js",
+        "symbol": "runImport (L284-304)",
+        "checked": "仅在 showOssImportModal 仍为 true 时 nextTick 聚焦 [data-oss-import-modal]；openOssImport 的聚焦/清空逻辑与 closeOssImport 未变；05-tests R2 浏览器实见导入成功/失败/重试后 Esc 可关。",
+        "verdict": "ok"
+      },
+      {
+        "path": "templates/components/header-controls.html",
+        "symbol": "show_oss_import_button 门控按钮 + src/api/recordings.py::index",
+        "checked": "index() 是唯一 render_template('index.html') 调用处，绑定的 /、/recordings/<id>、/label/<name> 三路由均传 show_oss_import_button = authenticated and is_admin and enabled（无 config_error 条件），与更新后 AC-1 逐句一致；header-controls.html 的其它包含处 page-header.html(account/admin/group-admin) 与 inquire.html 均不传该变量，Jinja is defined 门控使其不渲染；share.html 不含该模板；phone list-sheets 同变量同规则；测试三路由管理员有/普通用户无，账号/管理页无。",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_oss_import_job_delete.py",
+        "symbol": "F1 / F4 / F7 / F9 新改测试（含 test_oss_import_takeover.py、test_oss_import_routes.py、test_oss_import_ledger.py）",
+        "checked": "F1 走真实 job_actions.delete 并断言台账置空、外部引用 0 条、录音 id 复用不串；F9 用独立 engine/连接提交真实抢占并断言录音不增、暂存清理、in_progress；F4 三路由管理员有/普通用户无；F7 手机菜单四态 + 三路由；全部为服务端渲染/真实调用断言，未以类名/样式字符串替代布局证据（布局证据在 05-tests R2 浏览器节）；05-tests 记 118 passed。",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/oss-auto-import/STATE.md",
+        "symbol": "F3 脱敏",
+        "checked": "grep docs/devflow/oss-auto-import 新增/改动文档中的主机代号、端口、分支/提交、部署路径、测试前缀；line 36 已改「正式环境容器」但 lines 49-51、54（F3 20:19 之后新增的 history 条目）仍含具体 SSH 端口、服务端口、宿主分支名、提交号、部署文件路径与容器 PID 路径（见 findings）。",
+        "verdict": "broken"
+      }
+    ]
+  },
+  "file_verdicts": [
+    {
+      "path": "config/env.example",
+      "status": "reviewed",
+      "reason": "本轮未改；5 个 OSS_AUTO_IMPORT_* 注释块（ENABLED=false、PREFIX=recording/、STABILITY_SECONDS=30、IMPORTING_TIMEOUT_SECONDS=600、MAX_IMPORT_PER_REQUEST=50）均带 Default 行，无废弃 CHECK_INTERVAL/MAX_PER_SCAN，无新凭据变量；符合 AC-9。"
+    },
+    {
+      "path": "src/api/recordings.py",
+      "status": "reviewed",
+      "reason": "F4 按用户 20:35 裁定不改代码：index() 三路由（/、/recordings/<int:id>、/label/<name>）传 show_oss_import_button = authenticated and is_admin and _oss_config.enabled（L1327-1333、L1360），无 config_error 条件；全仓唯一 render_template('index.html') 调用处。与更新后 AC-1 逐句一致；4243 行属 02-plan/CP2 已批豁免文件，本轮仅相对 HEAD +11 行。"
+    },
+    {
+      "path": "src/app.py",
+      "status": "reviewed",
+      "reason": "本轮未改；仅 +2 行（import 与 register_blueprint oss_import_bp），在已批豁免内。"
+    },
+    {
+      "path": "src/models/__init__.py",
+      "status": "reviewed",
+      "reason": "本轮未改；仅 OssAutoImportObject 导入/导出 +2 行。"
+    },
+    {
+      "path": "src/services/job_actions.py",
+      "status": "reviewed",
+      "reason": "F1：delete() 在 db.session.delete(recording) 前调用 clear_recording_links(recording.id)（L361-362），import 合并进既有 from 语句；482 行 ≤500；审计/提交/其它分支未改；回归 96/395 通过。"
+    },
+    {
+      "path": "src/services/recording_create.py",
+      "status": "reviewed",
+      "reason": "本轮未改；SOURCES 加 oss_auto_import（+1 行），符合 AC-10。"
+    },
+    {
+      "path": "src/services/recording_deletion.py",
+      "status": "reviewed",
+      "reason": "F1：抽 clear_recording_links（置空 OssAutoImportObject.recording_id + 删除该录音全部 RecordingExternalRef），delete_recording_completely 在原位置调用，语义与 Round 1 一致；196 行 ≤500；F6 波及回归通过。"
+    },
+    {
+      "path": "src/services/recording_source.py",
+      "status": "reviewed",
+      "reason": "Round 1 为 AC-4 加 local_path()（懒 stage 返回临时路径）；本轮未改；ObjectStorageSource 仍只在 finally/异常时 close 清理临时目录；297 行 ≤500。"
+    },
+    {
+      "path": "static/js/app.modular.js",
+      "status": "reviewed",
+      "reason": "本轮未改；仅 +10 行接线（import useOssImport、初始化 csrfToken/onImported、展开进根实例），已批豁免内；onServerRecordingQueued 在 L3578 赋值早于任何点击。"
+    },
+    {
+      "path": "static/locales/de.json",
+      "status": "reviewed",
+      "reason": "本轮未改；ossImport 22 键 + 15 个 oss_import_* + nav.ossImport，与 en 键集合一致、非英文照抄。"
+    },
+    {
+      "path": "static/locales/en.json",
+      "status": "reviewed",
+      "reason": "同上，en 为键集合基准；unexpected_error_ref 存在且含 {{ref}}。"
+    },
+    {
+      "path": "static/locales/es.json",
+      "status": "reviewed",
+      "reason": "键集合与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/fr.json",
+      "status": "reviewed",
+      "reason": "键集合与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/lv.json",
+      "status": "reviewed",
+      "reason": "键集合与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/pt-BR.json",
+      "status": "reviewed",
+      "reason": "键集合与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/ru.json",
+      "status": "reviewed",
+      "reason": "键集合与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/zh.json",
+      "status": "reviewed",
+      "reason": "键集合与 en 一致；中文文案真实（「从 OSS 导入」「预计导入 {{count}} 个文件，共 {{size}}」「可能仍在上传」「OSS 收件箱前缀配置有误。」）。"
+    },
+    {
+      "path": "templates/components/header-controls.html",
+      "status": "reviewed",
+      "reason": "按钮由 current_user.is_authenticated and show_oss_import_button is defined and show_oss_import_button 门控（L41），data-oss-import-open、@click openOssImport、aria-label/title t('nav.ossImport')、fa-cloud-download-alt、文字 hidden sm:inline；共用页不传变量故不渲染；符合更新后 AC-1。"
+    },
+    {
+      "path": "templates/components/phone/list-sheets.html",
+      "status": "reviewed",
+      "reason": "F7：phone_sheet('menu') 内加同门控入口（L46-51），data-phone-menu-item=oss-import、data-phone-oss-import、@click closePhoneSheet(); openOssImport()、aria-label/title/文本用 nav.ossImport；仅 index 经 sidebar 在 isMobile 时 include；375 浏览器验证可点、弹窗可开无溢出。手机详情态的可达性见 findings。"
+    },
+    {
+      "path": "templates/components/phone/list-head.html",
+      "status": "skipped",
+      "reason": "fixes.md F7 列为备选文件（二选一，最终选 list-sheets.html 菜单项）；git diff 与 notes 均显示未修改，非本轮变更。已核对 L7 为 openPhoneSheet('menu') 入口。"
+    },
+    {
+      "path": "templates/index.html",
+      "status": "reviewed",
+      "reason": "本轮未改；+1 行 include components/oss-import-modal.html，在 #app 根实例内其它 modal 同区。"
+    },
+    {
+      "path": "src/api/oss_import.py",
+      "status": "reviewed",
+      "reason": "F5：_logged_failure 改为只记异常类名 + rollback + error_reference（不调共享 route_errors）；133 行；两路由的 @login_required、非管理员 403 admin_required、CSRF 未豁免、limit/offset 校验、keys 校验、_MESSAGES 映射与改动前一致。"
+    },
+    {
+      "path": "src/models/oss_import.py",
+      "status": "reviewed",
+      "reason": "本轮未改；唯一约束 (bucket,key,etag)、Index(bucket,key)、recording_id ON DELETE SET NULL、status/attempts/error/时间戳与 AC-5 一致。"
+    },
+    {
+      "path": "src/services/oss_import.py",
+      "status": "reviewed",
+      "reason": "F2（L300 response, status = result 无回落）、F5（两处 exc_info 去除，全部错误日志只记 type(exc).__name__）、AC-4 _ingest_form 顺序均已核；413 行 ≤500；AC-2/3/5/6/7/9/10 相关逻辑未回退。"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "本轮未改；claim_row 唯一约束占位/条件 UPDATE 抢占、renew/renew_in_session/renew_from_download 令牌写、find_existing_recording、mark_imported/mark_failed、status_of_row 均与 AC-5/AC-6 一致；日志仅 type(exc).__name__。"
+    },
+    {
+      "path": "static/js/modules/composables/oss-import.js",
+      "status": "reviewed",
+      "reason": "F8：runImport 在 loadOssImportFiles(false) 后、弹窗仍开时 nextTick 聚焦 overlay（L297-302）；381 行 ≤500；原 open 聚焦、逐项 POST、busy、already_imported/in_progress 处理、全选费用提示、modified_recently 禁选、重试逻辑未变。"
+    },
+    {
+      "path": "templates/components/oss-import-modal.html",
+      "status": "reviewed",
+      "reason": "本轮未改；141 行；loading/disabled/error/empty/列表、状态徽标、uploading 提示+禁选、全选、加载更多、行内重试与重试失败项、底栏选中摘要、busy、Esc(@keydown.esc.stop)与遮罩关闭；符合 AC-8。"
+    },
+    {
+      "path": "tests/oss_import_support.py",
+      "status": "reviewed",
+      "reason": "本地假 S3 + oss_world 夹具，bucket 为 speakr-test-bucket、凭据为 fake 值，无真实环境信息；未改。"
+    },
+    {
+      "path": "tests/test_oss_import_concurrency.py",
+      "status": "reviewed",
+      "reason": "496 行 ≤500；F9 的真实独立连接抢占用例拆到 test_oss_import_takeover.py，原同事务模拟用例保留并注明；其余并发/崩溃窗口/ETag/续期/错误不泄露用例未变，118 passed 含本文件。"
+    },
+    {
+      "path": "tests/test_oss_import_dates.py",
+      "status": "reviewed",
+      "reason": "3 条 AC-4 日期优先级用例（文件内 creation_time 胜 LastModified、无 creation_time 的 MP3 取 LastModified、开启文件名解析时文件名日期优先），未改。"
+    },
+    {
+      "path": "tests/test_oss_import_job_delete.py",
+      "status": "reviewed",
+      "reason": "F1 新增（94 行）：导入→将 transcribe job 置 failed→job_actions.delete→断言录音/任务删除、oss-import 引用 0、台账保留 imported 且 recording_id NULL、id 复用后 b 引用不串、a 再导为 already_imported。"
+    },
+    {
+      "path": "tests/test_oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "341 行；含 F1 的 delete_recording_completely 清外部引用 + id 复用防串线用例（docstring 中「set to failed」为测试手动置 failed 的表述，与断言一致）；其余导入/去重/删除/失败重试用例未变。"
+    },
+    {
+      "path": "tests/test_oss_import_routes.py",
+      "status": "reviewed",
+      "reason": "403 行；F4 已按用户 20:35 裁定反转为 test_button_shown_on_the_index_routes_for_admin_only（/, /recordings/1, /label/anything 管理员有/普通用户无）；F7 新增 4 条手机菜单用例（开启/关闭/非管理员/三路由）；现有权限/入参/CSRF/错误/不泄露用例未变。"
+    },
+    {
+      "path": "tests/test_oss_import_service.py",
+      "status": "reviewed",
+      "reason": "328 行；服务层列表/分页/排序/前缀规则/扩展名/台账状态/不泄露等未变，118 passed 含本文件。"
+    },
+    {
+      "path": "tests/test_oss_import_takeover.py",
+      "status": "reviewed",
+      "reason": "F9 新增（112 行）：独立 engine(NullPool) 在 prep 前提交 attempts+1 抢占，断言返回 in_progress、录音数不增、临时目录/暂存清理、引用 0、台账保持新持有者 importing attempts=2、再导被拒。"
+    },
+    {
+      "path": "docs/devflow/bailian-funasr/STATE.md",
+      "status": "reviewed",
+      "reason": "F3：新增 12:05:23 条已无主机代号/真实前缀/服务器路径（替换后的「测试实例容器测试实例」有重复措辞但无敏感信息，属 cosmetic）；存量条目按用户裁定不报。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/STATE.md",
+      "status": "reviewed",
+      "reason": "F3 未修干净：line 36 已改「正式环境容器」，但 F3（20:19）之后新增的 history lines 49-51、54 仍含具体 SSH/服务端口、宿主分支名、提交号、部署路径、容器 PID 路径等环境标识，按 AC-10 记 high finding（仍出）。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/research/similar-projects.md",
+      "status": "reviewed",
+      "reason": "F3：原主机代号已改为「目标部署主机」等通用表述，grep 无主机代号/bucket/地址/凭据。"
+    }
+  ],
+  "findings": [
+    {
+      "type": "wrong_impl",
+      "severity": "high",
+      "ref": "AC-10 既有行为不回归与安全（原 F3 仍出）",
+      "spec_quote": "凭据/真实 bucket 名/服务器地址不得出现在代码、文档、日志、错误消息",
+      "path": "docs/devflow/oss-auto-import/STATE.md",
+      "start_line": 49,
+      "end_line": 54,
+      "content": "F3 要求把这个文件中的主机代号改为「正式环境」，但只改了 line 36；F3 于 20:19 完成之后新增的 history 条目（line 49 20:47、line 50 20:56、line 51 20:58、line 54 21:26）把生产容器的具体 SSH 端口、gunicorn 监听端口、另一个服务端口、宿主环境分支名、两个提交哈希、部署目录/镜像文件名（deploy/… 与 Dockerfile.…）、容器 PID 的 /proc/…/environ 路径和数据库路径又写回了这份新文档。该文件是本 feature 的新产物（未合并存量），不属于用户 20:35 裁定保留的已合并 docs/devflow/bailian-funasr/00-requirement.md 与 PR #1，故仍按 AC-10 及 00-requirement「仓库是公开的：新产物、提交、PR 中不得写服务器地址、端口、bucket 名或密钥」判定；line 36 也仍写着默认监听端口与运行用户名（低危）。原 high finding 未修干净，按原 severity 计「仍出」。",
+      "suggestion": "沿用队长自己的「脱敏更正（追加）」做法（history 只追加不改旧条目不可行时由队长定夺，但公开仓库不应保留字面值，至少应以脱敏改写或追加更正的方式统一）：把 lines 49-51、54 中的具体端口号、宿主分支名、提交哈希、deploy/…、Dockerfile.…、/proc/…/environ、数据库路径替换为「正式环境」「目标部署主机」「生产分支」「生产 HEAD」等通用表述，仅保留部署步骤与回退语义；改完对 docs/devflow/oss-auto-import/ 全目录 grep 端口号、分支名、提交号与环境目录名确认清零。不要改动用户裁定保留的 docs/devflow/bailian-funasr/00-requirement.md 与 PR #1 存量。"
+    },
+    {
+      "type": "wrong_impl",
+      "severity": "medium",
+      "ref": "AC-1 首页入口按钮（2026-12-25 20:35 放宽后的三路由 + 手机宽度子句）",
+      "spec_quote": "在**首页这个页面**渲染——包括 `/`、`/recordings/<id>`、`/label/<name>`（三者均由 `index()` 渲染；前端打开录音或点标签会自动改成后两个地址；2026-12-25 20:35 用户原话「1 修了吧」裁定放宽，此前只在 `/` 的限定作废）——且当前用户为管理员、且 `OSS_AUTO_IMPORT_ENABLED=true` 时显示……手机宽度下按钮可见（文字可折叠为图标或收在更多菜单，`aria-label` 必须可访问）。",
+      "path": "templates/components/phone/list-sheets.html",
+      "start_line": 43,
+      "end_line": 51,
+      "content": "F7 只在手机列表页的 menu 抽屉里加入了入口。该抽屉由 list-head.html:7 的按钮打开，而 list-head 与侧栏在手机详情态被收起：header.html:11 的 v-if 在 isMobile 且（列表打开或详情且有选中录音）时不渲染桌面 header；sidebar 的 aside 在 isMobile && !phoneListOpen 时 collapsed+inert。因此管理员在手机宽度打开任一录音后（前端地址变为 /recordings/<id>，或直接深链/刷新到该地址），页面上既没有桌面 header 的 data-oss-import-open 按钮，也无法打开含 data-phone-oss-import 的菜单，必须先点返回列表才能看到入口。这正是 F4 在桌面被用户 20:35 裁定修掉的同一问题（打开录音后入口消失）在手机详情路由上的残留；AC-1 的三路由与「手机宽度下按钮可见」子句在此组合下未满足。05-tests R2 手机部分只验了 375 列表页菜单入口，未验 375 下的 /recordings/<id> 详情态。",
+      "suggestion": "二选一并补 375 下 /recordings/<id> 的浏览器核对：①在手机详情顶栏 recording-bar 的 More（recording-sheets.html）里加入同一门控的 OSS 导入入口，或在详情态提供可达入口；②或在 AC-1/02-plan 显式写明手机详情态不提供入口、需返回列表（与「新建录音」手机 FAB 的放置一致），交用户裁决定稿。若不做代码改动，请在 05-tests 记录该手机详情态为未实证并给出人工 E2E 步骤。"
+    }
+  ],
+  "open_questions": [
+    "手机宽度（<768px）下打开录音的详情态（/recordings/<id>）目前没有 OSS 导入入口（桌面 header 被隐藏、列表菜单需先返回列表）；AC-1 只写「手机宽度下按钮可见（文字可折叠为图标或收在更多菜单）」未明说详情路由。请用户确认：接受现状（与「新建录音」FAB 仅在列表屏一致），还是要在详情 More 菜单补入口？",
+    "docs/devflow/oss-auto-import/05-tests.md 与 04-impl/T01-notes.md 含开发者本机测试路径（含 Windows 用户目录名）与本地临时目录名（<temp>/…、本机回环端口）。它们不是生产服务器地址/bucket/凭据，未按 AC-10 计为 finding；如需公开仓库统一脱敏，请队长/用户决定是否替换为通用占位路径。"
+  ]
+}

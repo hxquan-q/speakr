@@ -34,6 +34,17 @@
         <i class="fas fa-plus"></i><span class="header-action__label hidden sm:inline" v-text="t('nav.newRecording')"></span>
     </button>
 
+    {#- Import from OSS: only on the home page (index.html passes
+        show_oss_import_button for an admin while the feature is on); the
+        account, admin and inquire pages share this partial and pass no
+        flag, so the button is not rendered there. -#}
+    {% if current_user.is_authenticated and show_oss_import_button is defined and show_oss_import_button %}
+    <button data-oss-import-open @click="openOssImport" class="btn btn--sm header-action"
+            :aria-label="t('nav.ossImport')" :title="t('nav.ossImport')">
+        <i class="fas fa-cloud-download-alt"></i><span class="header-action__label hidden sm:inline" v-text="t('nav.ossImport')"></span>
+    </button>
+    {% endif %}
+
     <!-- User menu -->
     {% if current_user.is_authenticated %}
     <div class="relative">

@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "axis": "spec",
+  "feature": "oss-auto-import",
+  "reviewed_at": "2026-12-25T20:02:00+08:00",
+  "review_base": "77a018d2604ebea26b7de6c4f6c983b2fe1c2acd",
+  "scope_source": "git",
+  "sources": [
+    "docs/devflow/oss-auto-import/00-requirement.md",
+    "docs/devflow/oss-auto-import/01-spec.md",
+    "docs/devflow/oss-auto-import/02-plan.md",
+    "docs/devflow/oss-auto-import/03-tickets/T01.md",
+    "docs/devflow/oss-auto-import/03-tickets/T02.md",
+    "docs/devflow/oss-auto-import/04-impl/T01-notes.md",
+    "docs/devflow/oss-auto-import/04-impl/T02-notes.md",
+    "docs/devflow/oss-auto-import/05-tests.md",
+    "docs/devflow/oss-auto-import/STATE.md",
+    "<dev-flow-skill>/references/artifact-contract.md",
+    "CONTRIBUTING.md",
+    "docs/admin-guide/storage.md",
+    "docs/admin-guide/webhooks.md",
+    "docs/admin-guide/privacy.md",
+    "docs/user-guide/api-reference.md"
+  ],
+  "summary": {
+    "acs_checked": 10,
+    "not_do_checked": 5,
+    "files_in_scope": 46
+  },
+  "file_verdicts": [
+    {
+      "path": "config/env.example",
+      "status": "reviewed",
+      "reason": "新增 5 个 OSS_AUTO_IMPORT_* 注释块，变量名/默认值与 AC-9 一致（ENABLED=false、PREFIX=recording/、STABILITY_SECONDS=30、IMPORTING_TIMEOUT_SECONDS=600、MAX_IMPORT_PER_REQUEST=50），各带 Default 行，无废弃 CHECK_INTERVAL/MAX_PER_SCAN，未新增凭据变量。"
+    },
+    {
+      "path": "src/models/oss_import.py",
+      "status": "reviewed",
+      "reason": "新表 oss_auto_import_object：UniqueConstraint(bucket,key,etag)、Index(bucket,key)、recording_id FK ON DELETE SET NULL、attempts/error/created_at/updated_at；与 01-spec 术语与 AC-5/AC-9 一致。"
+    },
+    {
+      "path": "src/models/__init__.py",
+      "status": "reviewed",
+      "reason": "导入/导出 OssAutoImportObject（+2 行），无其他改动。"
+    },
+    {
+      "path": "src/services/oss_import.py",
+      "status": "reviewed",
+      "reason": "逐条对照 AC-2/3/4/5/6/7/9：load_config 默认值、_normalize_prefix 补齐结尾 '/' 与冲突校验、扩展名白名单与 file_monitor 一致、list_pending_files 分页/倒序/台账状态/modified_recently、_validate_key、HEAD 取 ETag/LastModified、占位、ETag 复验、_ingest_form 日期顺序（creation_time→LastModified→now）、_ingest 经 ingest_uploaded_recording（owner=首个管理员、processing_source=oss_auto_import、enforce_upload_limits=False、replay_duplicates=False）、临时目录 finally close；发现 exc_info 日志脱敏问题见 findings。"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "external_ref_token = 'v1:'+sha256(bucket\\nkey\\netag)（67 字符、不含 bucket 明文、随 ETag 变）；claim_row 先插入占位/唯一约束、超时/failed 条件 UPDATE 抢占并 attempts+1；Placeholder 令牌、renew/renew_in_session/renew_from_download(独立连接+app_context+Lock+节流)、still_held；find_existing_recording 核对 Recording 存在且属 admin；mark_imported/mark_failed 条件写；status_of_row 过期 importing 视为 failed。与 AC-5/AC-6 一致。"
+    },
+    {
+      "path": "src/services/recording_source.py",
+      "status": "reviewed",
+      "reason": "新增 ObjectStorageSource（懒下载到 mkdtemp/speakr_oss_import_/object.bin，stage/local_path/filename/seek/tell/save/save_and_hash/close/__del__），coerce_source 白名单并入；既有 FileStorageSource/PathSource 行为未变。对照 AC-4 临时文件清理。"
+    },
+    {
+      "path": "src/services/recording_create.py",
+      "status": "reviewed",
+      "reason": "SOURCES 加 'oss_auto_import'（+1 行），符合 AC-10。"
+    },
+    {
+      "path": "src/services/recording_deletion.py",
+      "status": "reviewed",
+      "reason": "delete_recording_completely 置空 OssAutoImportObject.recording_id（保留行）并删除该录音全部 RecordingExternalRef（含 oss-import 以外 system）。台账置空符合 AC-5；外部引用删除的波及面见 findings/open_questions。"
+    },
+    {
+      "path": "src/api/oss_import.py",
+      "status": "reviewed",
+      "reason": "GET /admin/oss-import/files 与 POST /admin/oss-import/import：@login_required、非管理员 403 admin_required、CSRF 未豁免、limit 1..500/offset 校验、POST 校验 keys 列表与 max_import_per_request、错误码经 _MESSAGES 映射 api_error、500 走 internal_error 不泄露异常原文；与 AC-2/AC-3 一致。"
+    },
+    {
+      "path": "src/api/recordings.py",
+      "status": "reviewed",
+      "reason": "index() 计算 show_oss_import_button（认证+管理员+enabled，无 config_error 条件，符合用户裁定）并经 render_template('index.html', ...) 传入；发现该 handler 同时服务 /recordings/<id> 与 /label/<name>，按钮不只首页渲染，见 findings。"
+    },
+    {
+      "path": "src/app.py",
+      "status": "reviewed",
+      "reason": "仅 +2 行（import oss_import_bp、register_blueprint），在 02-plan/CP2 已批豁免范围内。"
+    },
+    {
+      "path": "static/js/modules/composables/oss-import.js",
+      "status": "reviewed",
+      "reason": "375 行；GET/POST 带 X-CSRFToken；逐个 POST 每项结果；already_imported/in_progress 不当可重试失败；modified_recently 禁选；全选只选可选行并显示数量与总大小；busy 锁；导入后 offset=0 重载并调 onImported；open 清空并 nextTick 聚焦 overlay；文案全走 t('ossImport.*'/'server.apiError.*')。对照 AC-1/AC-8。"
+    },
+    {
+      "path": "templates/components/oss-import-modal.html",
+      "status": "reviewed",
+      "reason": "141 行；loading/disabled/error/empty/列表态、文件名字/大小/时间/状态徽标、modified_recently 提示+禁选、全选、加载更多、逐项结果与行内重试、重试失败项、底栏选中数量总大小与导入选中 busy、Esc/遮罩关闭；对照 AC-8；B1(375 无入口)/B2(重载后 Esc 失效)属已知背景不重复报。"
+    },
+    {
+      "path": "templates/components/header-controls.html",
+      "status": "reviewed",
+      "reason": "按钮由 {% if current_user.is_authenticated and show_oss_import_button is defined and show_oss_import_button %} 门控，data-oss-import-open、aria-label/title 绑定 nav.ossImport、文字 hidden sm:inline；account/admin/inquire 等页不传变量不渲染（已核对 templates/components/page-header.html、inquire.html 无该变量）。符合 AC-1 共用模板门控要求。"
+    },
+    {
+      "path": "templates/index.html",
+      "status": "reviewed",
+      "reason": "+1 行 include oss-import-modal.html，在 #app 根实例内、其它 modal 同区。"
+    },
+    {
+      "path": "static/js/app.modular.js",
+      "status": "reviewed",
+      "reason": "+10 行：import useOssImport、以 csrfToken/onImported(utils.onServerRecordingQueued) 初始化并展开进返回对象；在已批豁免范围内。"
+    },
+    {
+      "path": "static/locales/de.json",
+      "status": "reviewed",
+      "reason": "ossImport/nav.ossImport 与 15 个 server.apiError.oss_import_* 共 43 键，与 en 键集合一致、非空、非英文照抄；占位符一致。"
+    },
+    {
+      "path": "static/locales/en.json",
+      "status": "reviewed",
+      "reason": "同上，43 键为基准。"
+    },
+    {
+      "path": "static/locales/es.json",
+      "status": "reviewed",
+      "reason": "43 键与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/fr.json",
+      "status": "reviewed",
+      "reason": "43 键与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/lv.json",
+      "status": "reviewed",
+      "reason": "43 键与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/pt-BR.json",
+      "status": "reviewed",
+      "reason": "43 键与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/ru.json",
+      "status": "reviewed",
+      "reason": "43 键与 en 一致、非空、真实译文。"
+    },
+    {
+      "path": "static/locales/zh.json",
+      "status": "reviewed",
+      "reason": "43 键与 en 一致；中文文案真实（如「从 OSS 导入」「预计导入 {{count}} 个文件，共 {{size}}」「可能仍在上传」）。"
+    },
+    {
+      "path": "tests/oss_import_support.py",
+      "status": "reviewed",
+      "reason": "真实 boto3 + 本机假 S3 HTTP（FakeS3/FakeS3Server/make_handler）、oss_world 夹具（临时 admin/normal、临时 tempdir、storage/s3 注入、cleanup），bucket 为 speakr-test-bucket 假值、无真实地址/凭据；对照 05-tests 证据链。"
+    },
+    {
+      "path": "tests/test_oss_import_service.py",
+      "status": "reviewed",
+      "reason": "覆盖 AC-2/AC-9/AC-5 列表半边：前缀规范化与冲突（recordings 误匹配）、env 每次读取与默认值、扩展名白名单与 file_monitor 一致且大小写不敏感、目录占位/非音频排除、倒序分页、modified_recently、台账 imported/failed/importing/过期、其他 bucket 隔离、ETag 变新对象、不泄露凭据/端点、_validate_key 穿越/反斜杠/目录/长度/扩展名。对应 05-tests 47 passed。"
+    },
+    {
+      "path": "tests/test_oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "覆盖 AC-3/4/5：真实音频经管线导入（owner=admin、processing_source=oss_auto_import、audio_path 在 recordings/ 下、源对象未删未移、来源外引用 67 字符且不含 bucket/key、临时目录与暂存清理）、重复已是已导入、同 key 新 ETag 新对象、v2 失败重试不误连 v1、删录音保留台账并置 NULL 且不再列出/可导、删录音清外部引用与 id 复用不串线、悬空 ref 恢复、失败下载可重试且无残留、非音频字节失败不建录音。对应 05-tests 全 PASS。"
+    },
+    {
+      "path": "tests/test_oss_import_concurrency.py",
+      "status": "reviewed",
+      "reason": "覆盖 AC-6/AC-7：新鲜 importing 拒绝第二请求、崩溃窗口（有/无外部引用、他人 ref 不满足）、下载期间 ETag 变、recently_modified 拒绝、not_found、真实 boto3 下载触发续期回调（心跳 0）、慢下载被抢占后录音=1、prepare 内失去占位回滚+清暂存+返回 in_progress、续期保持持有、逐项拒绝不影响其他项、长/Unicode/空格 CJK key、错误码稳定且响应不泄露、失败行重试 attempts 递增、未配置/无管理员情形。对应 05-tests 17 passed。"
+    },
+    {
+      "path": "tests/test_oss_import_routes.py",
+      "status": "reviewed",
+      "reason": "覆盖 AC-1/2/3/9/10 路由面：匿名 302/401、非管理员 403 admin_required、管理员 200、limit/offset 边界 400、disabled/前缀非法 200 enabled:false+config_error、GET 不泄露、POST body 各种非法 400、超 max 400、disabled/misconfigured 400、逐项结果与错误文案、未预期异常 500 且不含异常文本、CSRF 开启无 token 400 有 token 200 且 GET 无需 token；按钮：管理员首页开启有/前缀非法仍有（用户裁定）、关闭无、非管理员无、/account /admin 无、aria-label+图标、匿名无。"
+    },
+    {
+      "path": "tests/test_oss_import_dates.py",
+      "status": "reviewed",
+      "reason": "覆盖 AC-4 日期优先级三条：文件内 creation_time 胜 OSS LastModified、无 creation_time 的 MP3 用 OSS LastModified、开启文件名解析时文件名日期优先。对应 05-tests 全 PASS。"
+    },
+    {
+      "path": "docs/devflow/bailian-funasr/STATE.md",
+      "status": "reviewed",
+      "reason": "本次工作区新追加的 12:05:23 条目含「测试容器代号」「测试前缀」「本地测试目录」等具体环境标识，对照 AC-10 公开仓库约束记 finding。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/STATE.md",
+      "status": "reviewed",
+      "reason": "流程真相源；第 35 条已脱敏为「正式环境」，但第 36 条仍写「测试容器代号」，对照 AC-10 记 finding 建议一并去标识化。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/research/similar-projects.md",
+      "status": "reviewed",
+      "reason": "调研文档（历史轮次），第 16 行仍含「测试实例上不存在」；其余内容无 bucket/地址/凭据。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/00-requirement.md",
+      "status": "reviewed",
+      "reason": "需求与澄清问答；只写「自有阿里云 OSS bucket」「正式环境」，无真实 bucket/地址/凭据。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/01-spec.md",
+      "status": "reviewed",
+      "reason": "规格正本（含 2026-12-25 AC-1/AC-4 裁定更新），作为对照基准。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/02-plan.md",
+      "status": "reviewed",
+      "reason": "技术方案与 §7 修订，作为对照基准。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/03-tickets/T01.md",
+      "status": "reviewed",
+      "reason": "T01 票面（含用户裁定补丁与监工修复项），作为对照基准。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/03-tickets/T02.md",
+      "status": "reviewed",
+      "reason": "T02 票面（含逐文件提交与提示要求），作为对照基准。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/04-impl/T01-notes.md",
+      "status": "reviewed",
+      "reason": "实现者理解痕迹与 Round 1 修复记录（F1/F2/F3），已用于比对 AC-4/AC-5 解读。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/04-impl/T02-notes.md",
+      "status": "reviewed",
+      "reason": "实现者理解痕迹（按钮/弹窗/文案），已用于比对 AC-1/AC-8 解读。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/05-tests.md",
+      "status": "reviewed",
+      "reason": "Round 1 覆盖摘要与浏览器证据（PC 1280/768/375、14 张截图、控制台/网络无错、DB 核对 meeting_date/源对象保留/临时目录无残留）；用作覆盖核对，未重跑。"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/05-evidence/",
+      "status": "skipped",
+      "reason": "14 张浏览器截图属 ③ 证据，已在 05-tests 引用，不作为业务轴逐张核验对象。"
+    },
+    {
+      "path": "docs/devflow/QUEUE.md",
+      "status": "skipped",
+      "reason": "项目级索引文档，非业务轴审查对象。"
+    },
+    {
+      "path": ".venv/",
+      "status": "skipped",
+      "reason": "未跟踪本地虚拟环境，队长已声明非审查对象（且 .gitignore 忽略大部分内容，不提交）。"
+    },
+    {
+      "path": "static/vendor/",
+      "status": "skipped",
+      "reason": "gitignored 构建产物（下载的离线依赖），非本 feature 代码。"
+    },
+    {
+      "path": "static/css/tailwind.css",
+      "status": "skipped",
+      "reason": "gitignored 构建产物，非本 feature 源码。"
+    }
+  ],
+  "findings": [
+    {
+      "type": "wrong_impl",
+      "severity": "high",
+      "ref": "AC-10 既有行为不回归与安全",
+      "spec_quote": "凭据/真实 bucket 名/服务器地址不得出现在代码、文档、日志、错误消息",
+      "path": "docs/devflow/bailian-funasr/STATE.md",
+      "start_line": 19,
+      "end_line": 19,
+      "content": "本次工作区对 docs/devflow/bailian-funasr/STATE.md 新增的 12:05:23 收尾条目写了「用户 E2E 在测试实例通过」「测试前缀下可能有测试录音残留（已删本地与本地测试目录 …）」，把生产主机代号、真实 bucket 前缀名与服务器路径写进了仓库文档。该文件虽属上一 feature，但本次 diff 新增内容且处于公开仓库，直接违反 AC-10「真实 bucket 名/服务器地址不得出现在文档」以及 00-requirement「仓库是公开的：新产物、提交、PR 中不得写服务器地址、端口、bucket 名或密钥」。",
+      "suggestion": "把该条中的环境标识（主机代号、真实前缀名、服务器路径）分别改为「测试容器」「测试前缀」「本地测试目录」或删除该路径；提交前用 grep 确认仓库内无主机代号/真实前缀/服务器路径残留（含 docs/devflow/oss-auto-import/STATE.md 第 36 行仍写的「测试容器代号」与 research/similar-projects.md 第 16 行「测试实例上不存在」）。"
+    },
+    {
+      "type": "wrong_impl",
+      "severity": "medium",
+      "ref": "AC-1 首页入口按钮（仅首页、仅管理员、功能开启时）",
+      "spec_quote": "仅在**首页**（`/`）渲染，且当前用户为管理员、且 `OSS_AUTO_IMPORT_ENABLED=true` 时显示",
+      "path": "src/api/recordings.py",
+      "start_line": 1216,
+      "end_line": 1219,
+      "content": "show_oss_import_button 在 index() 中计算并传入 index.html；但 index() 同时绑定了 /、/recordings/<int:recording_id>（详情深链）与 /label/<label_name> 三条路由（L1216-L1219），这三条路由渲染同一 shell 与 header-controls.html，因此管理员开启功能时按钮也会出现在 /recordings/<id> 与 /label/<name> 的桌面 header 上，而非「仅在首页（/）」。AC-1 的「仅首页」子句未完整满足；其他页（account/admin/inquire）门控正确。",
+      "suggestion": "在 index() 用 request.path == '/'（或 recording_id is None and label_name is None）收紧 show_oss_import_button；并补一条 GET /recordings/<id>（或 /label/x）对管理员不出现 data-oss-import-open 的断言。"
+    },
+    {
+      "type": "wrong_impl",
+      "severity": "medium",
+      "ref": "AC-10 既有行为不回归与安全",
+      "spec_quote": "凭据/真实 bucket 名/服务器地址不得出现在代码、文档、日志、错误消息",
+      "path": "src/services/oss_import.py",
+      "start_line": 296,
+      "end_line": 299,
+      "content": "两处 logger.error(..., exc_info=True)（L298 的 _ingest 调用 ingest 异常、L362 的 import_one 兜底）会把原始异常文本写进日志。异常可能来自 botocore（连接失败消息含 endpoint URL，如「Could not connect to the endpoint URL: http://…」、Bucket 名），而项目的 log_filters.loggable_traceback 对 http(s) 链接只替换存储路径中的已知文件名、不剥离服务地址与 bucket；AC-10 明确要求服务器地址不得出现在日志。本模块其他日志都只记 type(exc).__name__（L240/322/303），与此不一致。",
+      "suggestion": "改为先 loggable_error(exc) / describe_error 再记录（不要对原始 exc 直接 exc_info=True），或仅保留 type(exc).__name__ 与固定文案；必要时在测试中构造含 fake endpoint/secret 的异常并断言日志文本不含它们。"
+    },
+    {
+      "type": "blast_radius",
+      "severity": "low",
+      "ref": "AC-5 去重与删除后不复现（台账）",
+      "spec_quote": "已导入的录音被删除后，该对象仍不出现在待导入列表、也不能再导（台账行保留，`recording_id` 置 NULL）。",
+      "path": "src/services/recording_deletion.py",
+      "start_line": 103,
+      "end_line": 108,
+      "content": "为修 AC-5 的删除不清引用问题，delete_recording_completely 现在删除该录音的全部 RecordingExternalRef（所有 system，不止 oss-import）。该函数是录音删除的唯一汇聚点（网页删除、批量删除、API v1 删除、账户删除、保留期清理、合并、上传取消都会调用），因此 SQLite 上 mailr 等既有外部引用的「删录音后引用保留」行为一并改变。模型声明了 ON DELETE CASCADE，方向与既有设计一致、T01 票也允许「或全部」，但影响面超出本 feature 的 oss-import 范围，且附件/共享/Webhook 等其它消费者需确认无依赖残留引用。",
+      "suggestion": "确认这是有意收口（与模型 CASCADE 一致）；如只想影响本 feature，可限定 system='oss-import'，但已核对的 webhook_dispatch 排除了 recording.deleted 且其它调用方不依赖删除后残留引用，倾向保留现状并在 05-tests/open_question 中记录该波及结论；建议抽空跑一次 test_api_v1_external_refs.py、test_webhooks_include_shared.py 回归确认。"
+    }
+  ],
+  "open_questions": [
+    "AC-7 要求「每个文件有明确超时/受 gunicorn 超时约束」：ObjectStorageSource 用既有 S3StorageBackend._get_client()（未设 botocore read_timeout），超时实际只依赖 gunicorn 的 --timeout（镜像为 600s，但生产运行命令未见 --timeout 参数）。请部署时确认生产 gunicorn timeout 与 OSS_AUTO_IMPORT_IMPORTING_TIMEOUT_SECONDS（600）相容，否则大文件可能在线程被杀后留下陈旧 importing 行等 600s 才可重试。",
+    "docs/devflow/bailian-funasr/00-requirement.md（HEAD 77a018d 已提交）中已有真实 bucket 名、地域、前缀（存量，非本次引入）。AC-10 要求公开仓库无真实 bucket 名，但属于已合并的上一 feature，是否本次一并脱敏请队长/用户决定。",
+    "AC-2 的「最大可列出数量有明确上限并说明后续如何取完」：接口 limit 上限 500、前端固定 limit=100 并靠 has_more「加载更多」，未在 UI/文档写明总上限；当前实现按 offset 取完全部，语义可接受，如需要文档化请在 README/admin-guide 补一句。",
+    "05-tests 已知未实证项（旧库升级演练、真实 OSS/真实 ASR 全流程、移动端 375 入口 B1、重载后 Esc B2）已在 05-tests/STATE 记为已知背景，本轴不重复报，请在部署后 E2E 一并确认。"
+  ]
+}
