@@ -17,18 +17,40 @@
 
 ## 日常改代码同步到 183（本机 Git Bash 执行）
 
+`183:/home/ubuntu/meeting-minutes/app` 已是 git 工作区（跟踪 `origin/dev-183`，repo-local 已配 `http.proxy=http://127.0.0.1:7890`）：
+
 ```bash
 cd /e/dev/ASR/speakr
-# 若改过模板里的 Tailwind class，先重跑 bash deploy/183/prepare_assets.sh
-tar --exclude='./.git' --exclude='./.build-tools' --exclude='__pycache__' --exclude='*.pyc' \
-    -czf - . | ssh ubuntu@183.36.30.83 'tar -xzf - -C /home/ubuntu/meeting-minutes/app'
-scp deploy/183/docker-compose.yml ubuntu@183.36.30.83:/home/ubuntu/meeting-minutes/docker-compose.yml
+git push origin dev-183
+ssh ubuntu@183.36.30.83 'cd /home/ubuntu/meeting-minutes/app && git pull --ff-only origin dev-183'
+```
 
-# 在 183 后台构建（避免 SSH 会话超时；日志在 build.log）
-ssh ubuntu@183.36.30.83 '
-  cd /home/ubuntu/meeting-minutes && rm -f build.exit build.log
-  nohup sh -c "docker compose build --progress=plain app > build.log 2>&1; echo \$? > build.exit" >/dev/null 2>&1 < /dev/null &
-'
+- 开发容器（当前默认，`Dockerfile.183-dev` + `./app:/app` 挂载）：Python 保存后 gunicorn `--reload` 自动重载，无需重启容器；前端改 `static/js` 源码模块刷新浏览器即可（`SPEAKR_JS_BUNDLE=false`）。若改了模板里的 Tailwind class，仍需重跑 `bash deploy/183/prepare_assets.sh` 更新 `static/css/tailwind.css`。
+- 生产镜像（`Dockerfile.183`）若重建基础依赖或 `static/dist`：在 183 `/home/ubuntu/meeting-minutes/app` 执行 `docker build -f Dockerfile.183 -t meeting-minutes:local .`（后台 `nohup` 跑并写 `build.log`）。
+
+## 开发容器（devbox，热更新 + SSH 公钥登录）
+
+- 当前容器名仍为 `meeting-minutes-app`，Web 仍为 `http://183.36.30.83:38899`；镜像为 `meeting-minutes:dev`（基于 `meeting-minutes:local` 薄层加装 `openssh-server git sudo` 与 `requirements-dev.txt`）。
+- 容器内同时跑两个进程：
+  - `sshd`（容器内 22，映射到宿主 `0.0.0.0:23225`）：**仅允许公钥登录**（`PasswordAuthentication no`、`PermitRootLogin no`、`AllowUsers dev`）。用户 `dev` 的 uid/gid = `1000:1000`，与宿主 `ubuntu` 一致，容器里写的代码、git 文件、SQLite 数据在宿主机上都归 `ubuntu` 所有。`dev` 有免密 `sudo` 便于在容器里装调试工具。
+  - `gunicorn --reload --workers 1 --worker-class gthread --threads 8`（以 `dev` 身份运行）。
+- SSH host key 与 `authorized_keys` 持久化在宿主：
+  - `/home/ubuntu/meeting-minutes/devbox_ssh/host_keys/`（重建容器不变，SSH 客户端不会报 host key changed）
+  - `/home/ubuntu/meeting-minutes/devbox_ssh/home_ssh/authorized_keys`（宿主 `ubuntu` 可直接编辑，追加一行公钥即授权一人）
+- 本机登录（Git Bash / PowerShell）：
+
+```bash
+ssh -p 23225 dev@183.36.30.83
+# 登录后代码就在 /app（git 工作区），测试：
+cd /app && python -m pytest tests/ -x -q
+```
+
+- 给协作者（如孙宇）加权限：让对方发来 `.pub` 公钥内容，在 183 上追加一行到 `/home/ubuntu/meeting-minutes/devbox_ssh/home_ssh/authorized_keys` 即可（`echo 'ssh-ed25519 AAAA... 说明' >> .../authorized_keys`），立即生效无需重启。VS Code / Cursor 可用 Remote-SSH 连接 `dev@183.36.30.83:23225`。
+- 容器内 `git commit` 直接可用；`git push / git fetch` 需要访问 GitHub，容器网段到不了宿主的 `127.0.0.1:7890` 代理，因此 **push/pull 在 183 宿主机 `/home/ubuntu/meeting-minutes/app` 目录下执行**（那里已配好代理）。
+- 切回生产模式（不带 sshd、跑 3 workers、用打包后的 `static/dist`）：
+
+```bash
+ssh ubuntu@183.36.30.83 'cd /home/ubuntu/meeting-minutes && cp docker-compose.prod.yml.bak docker-compose.yml && docker compose up -d'
 ```
 
 ## 切换到阿里云 OSS 与百炼（拿到密钥后）

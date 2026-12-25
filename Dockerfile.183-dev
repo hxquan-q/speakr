@@ -1,0 +1,51 @@
+# Dockerfile.183-dev — hot-reload + SSH devbox image on top of meeting-minutes:local.
+# Build meeting-minutes:local (Dockerfile.183) first; this thin layer only adds
+# sshd, git, test tools and the dev user (uid/gid 1000 matching host ubuntu).
+
+FROM meeting-minutes:local
+
+USER root
+
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+      sed -i 's|https://deb.debian.org|https://mirrors.ustc.edu.cn|g; s|http://deb.debian.org|https://mirrors.ustc.edu.cn|g' /etc/apt/sources.list.d/debian.sources; \
+    fi; \
+    if [ -f /etc/apt/sources.list ]; then \
+      sed -i 's|https://deb.debian.org|https://mirrors.ustc.edu.cn|g; s|http://deb.debian.org|https://mirrors.ustc.edu.cn|g' /etc/apt/sources.list; \
+    fi; \
+    apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 update && \
+    apt-get -o Acquire::Retries=3 -o Acquire::https::Timeout=30 install -y --no-install-recommends \
+      openssh-server git sudo util-linux procps less vim-tiny && \
+    rm -rf /var/lib/apt/lists/* && \
+    command -v sshd && command -v runuser && command -v git
+
+COPY requirements-dev.txt /tmp/requirements-dev.txt
+RUN pip install --no-cache-dir --prefer-binary -r /tmp/requirements-dev.txt && \
+    rm -f /tmp/requirements-dev.txt
+
+RUN set -eux; \
+    if ! getent group 1000 >/dev/null; then groupadd -g 1000 dev; fi; \
+    DEV_GROUP="$(getent group 1000 | cut -d: -f1)"; \
+    if ! id -u dev >/dev/null 2>&1; then useradd -m -u 1000 -g "$DEV_GROUP" -s /bin/bash dev; fi; \
+    usermod -p '*' dev; \
+    echo 'dev ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/dev; \
+    chmod 440 /etc/sudoers.d/dev; \
+    mkdir -p /home/dev/.ssh /run/sshd /run/ssh_host_keys; \
+    chown -R dev:"$DEV_GROUP" /home/dev; \
+    chmod 700 /home/dev /home/dev/.ssh; \
+    chmod 755 /run/sshd
+
+COPY deploy/183/devbox_sshd_config /usr/local/etc/devbox_sshd_config
+COPY deploy/183/devbox-entrypoint.sh /usr/local/bin/devbox-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/devbox-entrypoint.sh /usr/local/etc/devbox_sshd_config && \
+    chmod 755 /usr/local/bin/devbox-entrypoint.sh && \
+    chmod 644 /usr/local/etc/devbox_sshd_config && \
+    /usr/sbin/sshd -t -f /usr/local/etc/devbox_sshd_config
+
+ENV PYTHONUNBUFFERED=1 \
+    SHELL=/bin/bash \
+    SPEAKR_JS_BUNDLE=false
+
+# docker-entrypoint.sh (inherited from meeting-minutes:local) runs DB init + admin
+# check first, then exec's CMD. sshd host keys live in /run/ssh_host_keys (mounted).
+CMD ["/usr/local/bin/devbox-entrypoint.sh"]

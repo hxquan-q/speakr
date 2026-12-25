@@ -1,0 +1,43 @@
+# Devbox compose for 183 (/home/ubuntu/meeting-minutes/docker-compose.yml).
+# Same container name & web port as prod; adds SSH devbox on 0.0.0.0:23225.
+# Prereq: meeting-minutes:local built once via Dockerfile.183 (base layer).
+services:
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.183-dev
+    image: meeting-minutes:dev
+    container_name: meeting-minutes-app
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:38899:8899"
+      - "0.0.0.0:23225:22"
+    env_file:
+      - .env
+    environment:
+      http_proxy: ""
+      https_proxy: ""
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      all_proxy: ""
+      ALL_PROXY: ""
+      no_proxy: "*"
+      NO_PROXY: "*"
+      TZ: Asia/Shanghai
+      SPEAKR_JS_BUNDLE: "false"
+    volumes:
+      - ./app:/app
+      - ./data/instance:/data/instance
+      - ./data/uploads:/data/uploads
+      - ./devbox_ssh/host_keys:/run/ssh_host_keys
+      - ./devbox_ssh/home_ssh:/home/dev/.ssh
+    cpus: "4.0"
+    mem_limit: 6g
+
+networks:
+  default:
+    name: meeting-minutes-net
+    ipam:
+      config:
+        - subnet: 10.250.77.0/24
+          gateway: 10.250.77.1
