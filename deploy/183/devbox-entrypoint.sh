@@ -50,5 +50,7 @@ fi
 /usr/sbin/sshd -f /usr/local/etc/devbox_sshd_config -E /var/log/sshd.log
 echo "devbox sshd started on port 22 (public key only, user: dev)"
 
-exec as_dev gunicorn --reload --workers 1 --worker-class gthread --threads 8 \
+exec runuser -u dev -- env HOME=/home/dev USER=dev LOGNAME=dev SHELL=/bin/bash \
+    PATH=/usr/local/bin:/usr/bin:/bin PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    gunicorn --reload --workers 1 --worker-class gthread --threads 8 \
     --bind 0.0.0.0:8899 --timeout 600 --no-control-socket src.app:app
