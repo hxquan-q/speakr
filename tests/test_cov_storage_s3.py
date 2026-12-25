@@ -387,6 +387,145 @@ def test_presign_get_url_with_response_overrides():
     )
 
 
+def test_presign_get_url_aliyun_oss_omits_response_content_type():
+    """Aliyun OSS rejects GET presigns with response-content-type (0017-00000902)."""
+    backend = make_backend(
+        region='cn-shenzhen',
+        endpoint_url='https://oss-cn-shenzhen.aliyuncs.com',
+        access_key_id='AKIDEXAMPLE',
+        secret_access_key='secret',
+    )
+    fake = MagicMock()
+    fake.generate_presigned_url.return_value = 'https://signed.example/oss'
+    with patch_client(backend, fake):
+        url = backend.presign_get_url(
+            s3_locator(key='audio/p.mp3'),
+            expires_seconds=120,
+            response_content_type='audio/mpeg',
+            response_content_disposition='attachment; filename="p.mp3"',
+        )
+    assert url == 'https://signed.example/oss'
+    fake.generate_presigned_url.assert_called_once_with(
+        'get_object',
+        Params={
+            'Bucket': 'mybucket',
+            'Key': 'audio/p.mp3',
+            'ResponseContentDisposition': 'attachment; filename="p.mp3"',
+        },
+        ExpiresIn=120,
+    )
+
+
+def test_presign_get_url_endpoint_override_to_aliyun_oss_omits_response_content_type():
+    """endpoint_url argument overrides self.endpoint_url; Aliyun target wins."""
+    backend = make_backend(
+        region='us-east-1',
+        endpoint_url='http://minio:9000',
+        access_key_id='AK',
+        secret_access_key='SK',
+    )
+    fake = MagicMock()
+    fake.generate_presigned_url.return_value = 'https://signed.example/override'
+    with patch.object(S3StorageBackend, '_create_client', return_value=fake):
+        backend.presign_get_url(
+            s3_locator(key='audio/p.mp3'),
+            expires_seconds=600,
+            response_content_type='audio/mpeg',
+            response_content_disposition='attachment; filename="p.mp3"',
+            endpoint_url='https://oss-cn-shenzhen.aliyuncs.com',
+        )
+    fake.generate_presigned_url.assert_called_once_with(
+        'get_object',
+        Params={
+            'Bucket': 'mybucket',
+            'Key': 'audio/p.mp3',
+            'ResponseContentDisposition': 'attachment; filename="p.mp3"',
+        },
+        ExpiresIn=600,
+    )
+
+
+def test_presign_get_url_endpoint_override_away_from_aliyun_oss_keeps_response_content_type():
+    """An Aliyun backend overridden to a non-Aliyun endpoint keeps the override."""
+    backend = make_backend(
+        region='cn-shenzhen',
+        endpoint_url='https://oss-cn-shenzhen.aliyuncs.com',
+        access_key_id='AK',
+        secret_access_key='SK',
+    )
+    fake = MagicMock()
+    fake.generate_presigned_url.return_value = 'https://signed.example/minio'
+    with patch.object(S3StorageBackend, '_create_client', return_value=fake):
+        backend.presign_get_url(
+            s3_locator(key='audio/p.mp3'),
+            expires_seconds=120,
+            response_content_type='audio/mpeg',
+            response_content_disposition='attachment; filename="p.mp3"',
+            endpoint_url='http://minio:9000',
+        )
+    fake.generate_presigned_url.assert_called_once_with(
+        'get_object',
+        Params={
+            'Bucket': 'mybucket',
+            'Key': 'audio/p.mp3',
+            'ResponseContentType': 'audio/mpeg',
+            'ResponseContentDisposition': 'attachment; filename="p.mp3"',
+        },
+        ExpiresIn=120,
+    )
+
+
+@pytest.mark.parametrize('endpoint', [
+    pytest.param(None, id='aws_s3_default'),
+    pytest.param('https://s3.us-east-1.amazonaws.com', id='aws_s3_explicit'),
+    pytest.param('http://minio:9000', id='minio'),
+    pytest.param('https://bucket-1250000000.cos.ap-guangzhou.myqcloud.com', id='tencent_cos'),
+])
+def test_presign_get_url_non_aliyun_endpoints_keep_response_content_type(endpoint):
+    """AWS S3 / MinIO / COS keep both response overrides unchanged."""
+    backend = make_backend(
+        region='us-east-1',
+        endpoint_url=endpoint,
+        access_key_id='AK',
+        secret_access_key='SK',
+    )
+    fake = MagicMock()
+    fake.generate_presigned_url.return_value = 'https://signed.example/other'
+    with patch_client(backend, fake):
+        backend.presign_get_url(
+            s3_locator(key='audio/p.mp3'),
+            expires_seconds=120,
+            response_content_type='audio/mpeg',
+            response_content_disposition='attachment; filename="p.mp3"',
+        )
+    fake.generate_presigned_url.assert_called_once_with(
+        'get_object',
+        Params={
+            'Bucket': 'mybucket',
+            'Key': 'audio/p.mp3',
+            'ResponseContentType': 'audio/mpeg',
+            'ResponseContentDisposition': 'attachment; filename="p.mp3"',
+        },
+        ExpiresIn=120,
+    )
+
+
+def test_presign_get_url_aliyun_oss_without_disposition_only_bucket_and_key():
+    backend = make_backend(
+        region='cn-shenzhen',
+        endpoint_url='https://oss-cn-shenzhen.aliyuncs.com',
+        access_key_id='AK',
+        secret_access_key='SK',
+    )
+    fake = MagicMock()
+    fake.generate_presigned_url.return_value = 'https://signed.example/plain'
+    with patch_client(backend, fake):
+        backend.presign_get_url(s3_locator(key='audio/p.mp3'), 600, response_content_type='audio/mpeg')
+    assert fake.generate_presigned_url.call_args.kwargs['Params'] == {
+        'Bucket': 'mybucket', 'Key': 'audio/p.mp3',
+    }
+
+
 def test_presign_get_url_endpoint_override_signs_the_target_host():
     backend = make_backend(
         region='cn-shanghai',

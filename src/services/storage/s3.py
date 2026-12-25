@@ -215,8 +215,9 @@ class S3StorageBackend:
         else:
             client = self._get_client()
         bucket, key = self._bucket_key(locator)
+        target_endpoint = endpoint_url or self.endpoint_url
         params = {'Bucket': bucket, 'Key': key}
-        if response_content_type:
+        if response_content_type and not _is_aliyun_oss_endpoint(target_endpoint):
             params['ResponseContentType'] = response_content_type
         if response_content_disposition:
             params['ResponseContentDisposition'] = response_content_disposition

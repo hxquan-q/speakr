@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "axis": "spec",
+  "feature": "bailian-funasr",
+  "reviewed_at": "2026-12-24T18:17:00+08:00",
+  "review_base": "2b6ac05b1ea0f74d50b446b4838b60cfb1ea8358",
+  "scope_source": "git",
+  "sources": [
+    "docs/devflow/bailian-funasr/00-requirement.md",
+    "docs/devflow/bailian-funasr/01-spec.md",
+    "docs/devflow/bailian-funasr/04-impl/T01-notes.md",
+    "docs/devflow/bailian-funasr/05-tests.md",
+    "docs/devflow/bailian-funasr/STATE.md",
+    "C:/Users/孙宇/.claude/skills/dev-flow/references/artifact-contract.md",
+    "CONTRIBUTING.md"
+  ],
+  "summary": {
+    "acs_checked": 4,
+    "not_do_checked": 3,
+    "files_in_scope": 4
+  },
+  "file_verdicts": [
+    {
+      "path": "src/services/storage/s3.py",
+      "status": "reviewed",
+      "reason": "presign_get_url() 新增 target_endpoint = endpoint_url or self.endpoint_url 并加 _is_aliyun_oss_endpoint 判定；逐条对照 AC-2/AC-3 与全部 presign_get_url 调用方（StorageService.get_audio_delivery、tencent_asr、prepare_funasr_file_url）。"
+    },
+    {
+      "path": "src/services/transcription/connectors/alibaba_funasr.py",
+      "status": "reviewed",
+      "reason": "transcribe() 为轮询构造独立 poll_headers 并传给 _poll_task_result；对照 AC-1/AC-3；文件 705 行超 500 行约束已记 finding（存量）。"
+    },
+    {
+      "path": "tests/test_funasr_connector_http.py",
+      "status": "reviewed",
+      "reason": "新增 2 个 AC-1 用例（轮询头断言 + 模拟 403 网关全过程），对照 AC-1/AC-4；未删改既有断言。"
+    },
+    {
+      "path": "tests/test_cov_storage_s3.py",
+      "status": "reviewed",
+      "reason": "新增 5 个测试函数（1 个四参）覆盖 AC-2 的阿里云/覆盖 endpoint/非阿里云/无 disposition 形态；对照 AC-2/AC-4。"
+    },
+    {
+      "path": "docs/devflow/bailian-funasr/06-review-logic.json",
+      "status": "skipped",
+      "reason": "逻辑轴同轮产物（流程文档），非业务轴审查对象。"
+    },
+    {
+      "path": ".venv/",
+      "status": "skipped",
+      "reason": "未跟踪本地虚拟环境，队长已声明非审查对象。"
+    }
+  ],
+  "findings": [
+    {
+      "type": "design_conflict",
+      "severity": "low",
+      "ref": "全局代码约束#2(代码文件 ≤500 行) / 01-spec「改动方案」代码约束豁免申请",
+      "spec_quote": "本轮新建或修改后的**代码文件物理行数(含注释与空行)≤ 500**。",
+      "path": "src/services/transcription/connectors/alibaba_funasr.py",
+      "start_line": 341,
+      "end_line": 344,
+      "content": "存量,非本次引入：该文件本轮被修改（transcribe() L341-L344 新增 2 行注释 + 2 行代码、替换 1 行），修改后物理行数 705（HEAD 为 702），触及全局约束「修改后的代码文件 ≤500 行」。01-spec「改动方案」的「代码约束豁免申请：无（改动 <150 行、单个小函数内，嵌套不增）」未申请豁免，01-spec 与 STATE history 也未见用户批准的豁免记录。按 artifact-contract「破例必须用户批准……未记录批准的违反，④按 finding 报，不静默放过」，并因属存量超限降一级记为 low，交用户定夺本轮补记豁免还是后续拆分。",
+      "suggestion": "二选一：①用户在 CP3 明确批准豁免，由队长把豁免（文件路径、修改后 705 行、本轮仅 +3、理由）补写进 01-spec「改动方案」并记 STATE history；②不豁免则另开后续票按职责拆分该连接器。本轮改动仅 +3 行且未新增控制流，不建议在本轮扩大范围重构。"
+    }
+  ],
+  "open_questions": [
+    "`src/services/transcription/connectors/alibaba_funasr.py` 改动前即 702 行、本轮 +3 至 705 行，超过全局约束 ≤500 行且 01-spec 未记用户批准豁免：请队长转用户裁定是 CP3 补记豁免（写进 01-spec 改动方案 + STATE history），还是另开票拆分。",
+    "测试文件是否适用 500 行约束口径不清：全局约束写「代码文件物理行数 ≤500」，排除清单只列「测试 fixture」而未列测试文件；本轮 `tests/test_cov_storage_s3.py` 由 684 增至 823 行、`tests/test_funasr_connector_http.py` 为 308 行（仓库既有多个 >500 行测试文件）。请用户/队长明确测试文件是否豁免，以免后续每票重复登记。",
+    "AC-2 移除阿里云 OSS 的 ResponseContentType 覆盖后，`/audio/<id>` 302 重定向响应的 Content-Type 将取对象上传时存储的 ContentType，而不再是 `served_media_mime()` 的兜底/纠正值（如历史 `text/html` 对象会被纠偏为 `application/octet-stream`）。规格未明示这一取舍，建议 183 部署后用户 E2E 留意既有录音（如 id=3）播放响应的 Content-Type，必要时由队长确认是否需补记规格。"
+  ]
+}

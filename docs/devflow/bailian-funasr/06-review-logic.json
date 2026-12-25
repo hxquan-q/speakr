@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "bailian-funasr",
+  "reviewed_at": "2026-12-24T02:45:00+08:00",
+  "mode": "delegate",
+  "review_base": "2b6ac05b1ea0f74d50b446b4838b60cfb1ea8358",
+  "scope_source": "git",
+  "summary": {
+    "total_files": 4,
+    "reviewed_files": 4,
+    "skipped_files": 0,
+    "coverage_rate": 1.0,
+    "note": "OCR native (公司GPT / gpt/gpt-6.2-sol) was attempted twice and degraded the whole round to delegate mode, no partial native findings kept: attempt 1 could not capture the workspace snapshot (context deadline exceeded, .venv untracked tree included); attempt 2 (workspace excludes applied, 2 src files selected) failed all 2 selected items with classification 'provider' / 'provider or subtask request failed' (status: failed, 0 completed, 2 failed, 0 comments) per ocr-review.md provider-side failure branch. Delegate preview selected only the 2 non-test src files (tests are default-excluded by ocr); both test files were reviewed directly from git diff. Change under review is minimal and logic-correct: poll GET uses only Authorization (AC-1), presign skips ResponseContentType for Aliyun OSS incl. endpoint_url override (AC-2), disposition and non-Aliyun behavior unchanged; no new optional-interface assertions, no unreachable branches, nesting did not grow (s3.py max 3, transcribe unchanged). Re-ran the 3 target test files via POSIX shim: 106 passed (matches 05-tests.md). Known open question on alibaba_funasr.py line count: reported as high finding below per mechanical constraint #1 (705 > 500, no recorded user-approved exemption). Also flagged: test_cov_storage_s3.py 823 lines (>500) — logic-axis view: mechanical constraint text does not exempt ordinary test files (only 'test fixture'), so registered as medium finding for captain/user ruling."
+  },
+  "defense_audit": {
+    "status": "none",
+    "entries": []
+  },
+  "file_verdicts": [
+    {"path": "src/services/storage/s3.py", "status": "reviewed", "reason": ""},
+    {"path": "src/services/transcription/connectors/alibaba_funasr.py", "status": "reviewed", "reason": ""},
+    {"path": "tests/test_cov_storage_s3.py", "status": "reviewed", "reason": "excluded by ocr delegate preview default_path; reviewed via git diff"},
+    {"path": "tests/test_funasr_connector_http.py", "status": "reviewed", "reason": "excluded by ocr delegate preview default_path; reviewed via git diff"}
+  ],
+  "findings": [
+    {
+      "path": "src/services/transcription/connectors/alibaba_funasr.py",
+      "content": "Global code constraint (artifact-contract.md 「全局代码约束」 #2, mechanical check #1): a code file modified in this round must be ≤ 500 physical lines (comments and blank lines included) unless the ticket (S 档) or 01-spec 改动方案 (L 档) records a user-approved exemption. This file is 705 physical lines after the change (702 at review_base 2b6ac05; this round adds 3 net lines at L341-L344). 01-spec.md L29 records 「代码约束豁免申请：无」, and neither 01-spec.md nor any ticket records a user-approved exemption. Although the breach is pre-existing, the file was modified in this round and the rule is that unrecorded approved exemptions must not be silently passed (05-tests.md also logged it as an open question). Logic-axis opinion: must be surfaced to the user at CP3 — either the user approves an exemption recorded in 01-spec/ticket (file, limit, rationale), or the file is split into smaller modules; the +3 lines themselves are not the defect, the unexempted >500-line modification is.",
+      "start_line": 1,
+      "end_line": 705,
+      "category": "maintainability",
+      "severity": "high",
+      "suggestion_code": "# Option A (split): move _poll_task_result / _download_transcription_result / prepare_funasr_file_url / cleanup_funasr_staging into separate modules so the modified connector file is <= 500 lines.\n# Option B (user-approved exemption): in docs/devflow/bailian-funasr/01-spec.md 「改动方案」 record:\n#   代码约束豁免：src/services/transcription/connectors/alibaba_funasr.py（705 行；基线 702 行，本轮 +3），用户 <日期> 批准，理由 <...>"
+    },
+    {
+      "path": "tests/test_cov_storage_s3.py",
+      "content": "Physical line count is 823 after this round (684 at review_base 2b6ac05, +139 new presign tests). The global 500-line constraint covers 「本轮新建或修改后的代码文件」 and its exclusion list names 「测试 fixture」 but not ordinary test files; 05-tests.md note 3 raises the same ambiguity. Logic-axis view: since this is a test file touched by this round and the exclusion text does not clearly cover non-fixture test files, it cannot be silently passed; recommend the captain/user either clarify that test files are excluded from the 500-line cap (record it) or schedule a split. Flagged as medium (not high) because the primary modularity intent concerns production modules.",
+      "start_line": 1,
+      "end_line": 823,
+      "category": "maintainability",
+      "severity": "medium",
+      "suggestion_code": "# Either record in CONSTRAINTS/01-spec that test files are exempt from the 500-line code cap, or split:\n#   tests/test_cov_storage_s3_presign.py  (move the 6 new presign tests + helpers there)"
+    }
+  ]
+}

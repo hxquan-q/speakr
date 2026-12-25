@@ -131,6 +131,51 @@ def test_a_recording_is_submitted_by_its_url_polled_until_it_ends_and_its_transc
     assert (result.provider, result.model, result.raw_response) == ("funasr", "fun-asr", TRANSCRIPT)
 
 
+def test_poll_requests_only_carry_the_authorization_header_never_the_async_header(connect):
+    """The gateway rejects GET /tasks/{id} carrying X-DashScope-Async (403)."""
+    service = DashScope(polls=[task("PENDING"), task("RUNNING"), SUCCEEDED])
+    connect(service, poll_interval=7).transcribe(request())
+
+    submit, *polls, _download = service.requests
+    assert submit.headers["x-dashscope-async"] == "enable"
+    assert submit.headers["authorization"] == "Bearer dash-secret"
+    assert len(polls) == 3
+    for poll in polls:
+        assert poll.headers["authorization"] == "Bearer dash-secret"
+        assert "x-dashscope-async" not in poll.headers
+        assert "x-dashscope-async" not in {name.lower() for name in poll.headers}
+
+
+def test_a_gateway_that_refuses_async_headers_on_polls_accepts_the_whole_run(connect, sleeps):
+    """A gateway like cn-beijing.maas.qianwenaiapi.com: submit needs the async
+    header, polls with it get 403 AccessDenied, polls without it get 200."""
+    poll_count = 0
+
+    def gateway(request):
+        nonlocal poll_count
+        request.read()
+        async_header = request.headers.get("x-dashscope-async")
+        if request.method == "POST" and request.url.path == "/api/v1/services/audio/asr/transcription":
+            if async_header != "enable":
+                return httpx.Response(400, json={"code": "InvalidParameter"})
+            return httpx.Response(200, json=SUBMITTED)
+        if request.method == "GET" and request.url.path == "/api/v1/tasks/task-1":
+            if async_header is not None:
+                return httpx.Response(403, json={"code": "AccessDenied",
+                                                 "message": "current user api does not support asynchronous calls"})
+            poll_count += 1
+            return httpx.Response(200, json=task("PENDING") if poll_count == 1 else SUCCEEDED)
+        if request.method == "GET" and request.url.host == "results.oss.test":
+            return httpx.Response(200, json=TRANSCRIPT)
+        return httpx.Response(404, json={"code": "NotFound"})
+
+    result = connect(gateway, poll_interval=5).transcribe(request())
+
+    assert poll_count == 2
+    assert result.text == "[SPEAKER_1]: Good morning.\n[SPEAKER_0]: Hello."
+    assert sleeps == [5]
+
+
 def test_the_settings_of_the_connector_are_sent_as_parameters(connect):
     service = DashScope()
     connect(service, model="paraformer-v2", disfluency_removal_enabled=True, timestamp_alignment_enabled=True,

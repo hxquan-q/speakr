@@ -338,7 +338,10 @@ class AlibabaFunASRConnector(BaseTranscriptionConnector):
 
                 logger.info(f"Async task submitted, task_id: {task_id}")
 
-                result_data = self._poll_task_result(task_id, headers)
+                # Polling GET must not carry the async submission header:
+                # the gateway rejects it with 403.
+                poll_headers = {'Authorization': f'Bearer {self.api_key}'}
+                result_data = self._poll_task_result(task_id, poll_headers)
 
                 output = result_data.get('output', {})
                 results = output.get('results', [])
