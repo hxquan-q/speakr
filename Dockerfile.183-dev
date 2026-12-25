@@ -49,6 +49,8 @@ ENV PYTHONUNBUFFERED=1 \
     SHELL=/bin/bash \
     SPEAKR_JS_BUNDLE=false
 
-# docker-entrypoint.sh (inherited from meeting-minutes:local) runs DB init + admin
-# check first, then exec's CMD. sshd host keys live in /run/ssh_host_keys (mounted).
-CMD ["/usr/local/bin/devbox-entrypoint.sh"]
+# Take over entrypoint entirely so DB init and gunicorn both run as dev (uid 1000);
+# running the base entrypoint as root first creates a 0600 root-owned migration
+# lock in /tmp that dev gunicorn cannot open.
+ENTRYPOINT ["/usr/local/bin/devbox-entrypoint.sh"]
+CMD []
