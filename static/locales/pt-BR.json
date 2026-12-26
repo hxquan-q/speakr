@@ -2999,7 +2999,8 @@
       "in_progress": "Importando",
       "imported": "Importado",
       "uploading": "Pode ainda estar enviando"
-    }
+    },
+    "dateDir": "Pasta de data: {{date}}"
   },
   "preferences": {
     "keyboard": "Teclado",
@@ -4031,6 +4032,20 @@
       "transcriptionWarning": "{{percent}} do seu orçamento mensal de transcrição usado."
     },
     "apiError": {
+      "delivery_sync_disabled": "O envio para a plataforma de entrega está desativado neste servidor.",
+      "delivery_sync_not_configured": "A conexão com a plataforma de entrega não está configurada neste servidor.",
+      "delivery_sync_invalid_ids": "Envie uma lista não vazia de ids de gravação.",
+      "delivery_sync_too_many_ids": "Selecione no máximo {{max}} gravações de uma vez.",
+      "delivery_sync_recording_not_found": "Gravação não encontrada.",
+      "delivery_sync_no_content": "Esta gravação não tem transcrição nem resumo para enviar.",
+      "delivery_sync_document_too_large": "Um documento é maior que 1 MB e não pode ser enviado.",
+      "delivery_sync_timeout": "A plataforma de entrega não respondeu a tempo. Tente novamente.",
+      "delivery_sync_connection_failed": "Não foi possível conectar à plataforma de entrega. Tente novamente.",
+      "delivery_sync_auth_failed": "A plataforma de entrega rejeitou a chave de API.",
+      "delivery_sync_platform_rejected": "A plataforma de entrega rejeitou a solicitação.",
+      "delivery_sync_platform_error": "A plataforma de entrega retornou uma resposta inesperada. Tente novamente.",
+      "delivery_sync_document_failed": "A plataforma de entrega não conseguiu salvar um ou mais documentos.",
+      "delivery_sync_failed": "O envio para a plataforma de entrega falhou.",
       "oss_import_already_imported": "Este arquivo já foi importado.",
       "oss_import_download_failed": "Não foi possível baixar o arquivo do armazenamento de objetos. Tente novamente.",
       "oss_import_etag_changed": "O arquivo mudou durante a importação. Atualize a lista e tente novamente.",
@@ -5244,5 +5259,32 @@
       "connected": "Seu calendário está conectado."
     }
   },
-  "recorderWords": "gravador, gravação, gravacao, gravando"
+  "recorderWords": "gravador, gravação, gravacao, gravando",
+  "deliverySync": {
+    "action": "Enviar para a plataforma de entrega",
+    "title": "Enviar para a plataforma de entrega",
+    "hint": "Envie o texto da transcrição e o resumo LLM como arquivos Markdown para a plataforma de entrega, para que colegas possam visualizá-los.",
+    "confirmHint": "O texto da transcrição e o resumo LLM das seguintes gravações serão enviados como arquivos Markdown para a plataforma de entrega.",
+    "selectedCount": "{{count}} gravação(ões) para enviar:",
+    "send": "Enviar",
+    "sending": "Enviando…",
+    "cancel": "Cancelar",
+    "close": "Fechar",
+    "retryFailed": "Tentar novamente as que falharam",
+    "successCount": "Enviadas: {{count}}",
+    "failedCount": "Falharam: {{count}}",
+    "failedDocs": "Documentos que falharam: {{kinds}}",
+    "networkError": "Erro de rede. Verifique sua conexão e tente novamente.",
+    "failed": "Falha ao enviar para a plataforma de entrega.",
+    "status": {
+      "pending": "Aguardando",
+      "sending": "Enviando",
+      "success": "Enviada",
+      "failed": "Falhou"
+    },
+    "kind": {
+      "transcript": "Transcrição",
+      "summary": "Resumo"
+    }
+  }
 }

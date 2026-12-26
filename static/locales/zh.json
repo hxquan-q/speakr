@@ -2999,7 +2999,8 @@
       "in_progress": "导入中",
       "imported": "已导入",
       "uploading": "可能仍在上传"
-    }
+    },
+    "dateDir": "日期目录：{{date}}"
   },
   "preferences": {
     "keyboard": "键盘",
@@ -4031,6 +4032,20 @@
       "transcriptionWarning": "已使用每月转录预算的 {{percent}}。"
     },
     "apiError": {
+      "delivery_sync_disabled": "此服务器已禁用发送到交付平台。",
+      "delivery_sync_not_configured": "此服务器未配置交付平台连接。",
+      "delivery_sync_invalid_ids": "请提供非空的录音 ID 列表。",
+      "delivery_sync_too_many_ids": "一次最多选择 {{max}} 条录音。",
+      "delivery_sync_recording_not_found": "未找到录音。",
+      "delivery_sync_no_content": "该录音没有可发送的转写原文或摘要。",
+      "delivery_sync_document_too_large": "文档超过 1 MB，无法发送。",
+      "delivery_sync_timeout": "交付平台响应超时，请重试。",
+      "delivery_sync_connection_failed": "无法连接交付平台，请重试。",
+      "delivery_sync_auth_failed": "交付平台拒绝了 API key。",
+      "delivery_sync_platform_rejected": "交付平台拒绝了该请求。",
+      "delivery_sync_platform_error": "交付平台返回了意外响应，请重试。",
+      "delivery_sync_document_failed": "交付平台未能保存一份或多份文档。",
+      "delivery_sync_failed": "发送到交付平台失败。",
       "oss_import_already_imported": "该文件已经导入过。",
       "oss_import_download_failed": "无法从对象存储下载该文件，请重试。",
       "oss_import_etag_changed": "导入过程中文件内容发生了变化，请刷新列表后重试。",
@@ -5244,5 +5259,32 @@
       "connected": "您的日历已连接。"
     }
   },
-  "recorderWords": "录音, 录制, 记录"
+  "recorderWords": "录音, 录制, 记录",
+  "deliverySync": {
+    "action": "发送到交付平台",
+    "title": "发送到交付平台",
+    "hint": "将转写原文和 LLM 摘要以 Markdown 文件发送到交付平台，方便同事查看。",
+    "confirmHint": "以下录音的转写原文和 LLM 摘要将以 Markdown 文件发送到交付平台。",
+    "selectedCount": "待发送录音 {{count}} 条：",
+    "send": "发送",
+    "sending": "发送中…",
+    "cancel": "取消",
+    "close": "关闭",
+    "retryFailed": "重试失败项",
+    "successCount": "成功：{{count}}",
+    "failedCount": "失败：{{count}}",
+    "failedDocs": "失败文档：{{kinds}}",
+    "networkError": "网络错误，请检查网络连接后重试。",
+    "failed": "发送到交付平台失败。",
+    "status": {
+      "pending": "等待中",
+      "sending": "发送中",
+      "success": "成功",
+      "failed": "失败"
+    },
+    "kind": {
+      "transcript": "原文",
+      "summary": "摘要"
+    }
+  }
 }

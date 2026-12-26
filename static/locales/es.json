@@ -2999,7 +2999,8 @@
       "in_progress": "Importando",
       "imported": "Importado",
       "uploading": "Puede seguir subiéndose"
-    }
+    },
+    "dateDir": "Carpeta de fecha: {{date}}"
   },
   "preferences": {
     "keyboard": "Teclado",
@@ -4031,6 +4032,20 @@
       "transcriptionWarning": "Se ha usado el {{percent}} de su presupuesto mensual de transcripción."
     },
     "apiError": {
+      "delivery_sync_disabled": "El envío a la plataforma de entrega está desactivado en este servidor.",
+      "delivery_sync_not_configured": "La conexión con la plataforma de entrega no está configurada en este servidor.",
+      "delivery_sync_invalid_ids": "Envíe una lista no vacía de ids de grabación.",
+      "delivery_sync_too_many_ids": "Seleccione como máximo {{max}} grabaciones a la vez.",
+      "delivery_sync_recording_not_found": "Grabación no encontrada.",
+      "delivery_sync_no_content": "Esta grabación no tiene transcripción ni resumen para enviar.",
+      "delivery_sync_document_too_large": "Un documento supera 1 MB y no se puede enviar.",
+      "delivery_sync_timeout": "La plataforma de entrega no respondió a tiempo. Inténtelo de nuevo.",
+      "delivery_sync_connection_failed": "No se pudo conectar con la plataforma de entrega. Inténtelo de nuevo.",
+      "delivery_sync_auth_failed": "La plataforma de entrega rechazó la clave de API.",
+      "delivery_sync_platform_rejected": "La plataforma de entrega rechazó la solicitud.",
+      "delivery_sync_platform_error": "La plataforma de entrega devolvió una respuesta inesperada. Inténtelo de nuevo.",
+      "delivery_sync_document_failed": "La plataforma de entrega no pudo guardar uno o más documentos.",
+      "delivery_sync_failed": "El envío a la plataforma de entrega falló.",
       "oss_import_already_imported": "Este archivo ya se ha importado.",
       "oss_import_download_failed": "No se pudo descargar el archivo del almacenamiento de objetos. Inténtalo de nuevo.",
       "oss_import_etag_changed": "El archivo cambió durante la importación. Actualiza la lista e inténtalo de nuevo.",
@@ -5244,5 +5259,32 @@
       "connected": "Su calendario está conectado."
     }
   },
-  "recorderWords": "grabadora, grabador, grabación, grabacion, grabando"
+  "recorderWords": "grabadora, grabador, grabación, grabacion, grabando",
+  "deliverySync": {
+    "action": "Enviar a la plataforma de entrega",
+    "title": "Enviar a la plataforma de entrega",
+    "hint": "Envía la transcripción y el resumen LLM como archivos Markdown a la plataforma de entrega para que los colegas puedan verlos.",
+    "confirmHint": "La transcripción y el resumen LLM de las siguientes grabaciones se enviarán como archivos Markdown a la plataforma de entrega.",
+    "selectedCount": "{{count}} grabación(es) para enviar:",
+    "send": "Enviar",
+    "sending": "Enviando…",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "retryFailed": "Reintentar fallidas",
+    "successCount": "Enviadas: {{count}}",
+    "failedCount": "Fallidas: {{count}}",
+    "failedDocs": "Documentos fallidos: {{kinds}}",
+    "networkError": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
+    "failed": "No se pudo enviar a la plataforma de entrega.",
+    "status": {
+      "pending": "En espera",
+      "sending": "Enviando",
+      "success": "Enviada",
+      "failed": "Fallida"
+    },
+    "kind": {
+      "transcript": "Transcripción",
+      "summary": "Resumen"
+    }
+  }
 }

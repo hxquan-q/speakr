@@ -11,6 +11,7 @@ import { isPipelineStatus, isSettledStatus } from './modules/utils/recording-sta
 import { useUpload } from './modules/composables/upload.js';
 import { useMeetingBot } from './modules/composables/meeting-bot.js';
 import { useOssImport } from './modules/composables/oss-import.js';
+import { useDeliverySync } from './modules/composables/delivery-sync.js';
 import { useAudio } from './modules/composables/audio.js';
 import { useUI } from './modules/composables/ui.js';
 import { useUiTheme } from './modules/composables/ui-theme.js';
@@ -2908,6 +2909,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 csrfToken,
                 onImported: () => utils.onServerRecordingQueued(),
             });
+            // Send to the delivery platform (composables/delivery-sync.js):
+            // the detail and bulk buttons and the dialog
+            // (components/delivery-sync-modal.html).
+            const deliverySyncComposable = useDeliverySync({ csrfToken });
             // The tab shown: a remembered "Record a meeting" is Upload files
             // while the meeting bot is not offered; a remembered "Record" is
             // Upload files while browser recording is disabled.
@@ -5651,6 +5656,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ...phoneLayoutComposable,
                 ...meetingBotComposable,
                 ...ossImportComposable,
+                ...deliverySyncComposable,
                 ...recordingRulesComposable,
                 ...listFiltersComposable,
                 ...shortcutsComposable,

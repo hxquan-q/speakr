@@ -2999,7 +2999,8 @@
       "in_progress": "Importing",
       "imported": "Imported",
       "uploading": "May still be uploading"
-    }
+    },
+    "dateDir": "Date folder: {{date}}"
   },
   "preferences": {
     "keyboard": "Keyboard",
@@ -4031,6 +4032,20 @@
       "transcriptionWarning": "{{percent}} of your monthly transcription budget used."
     },
     "apiError": {
+      "delivery_sync_disabled": "Sending to the delivery platform is disabled on this server.",
+      "delivery_sync_not_configured": "The delivery platform connection is not configured on this server.",
+      "delivery_sync_invalid_ids": "Send a non-empty list of recording ids.",
+      "delivery_sync_too_many_ids": "Select at most {{max}} recordings at once.",
+      "delivery_sync_recording_not_found": "Recording not found.",
+      "delivery_sync_no_content": "This recording has no transcript or summary to send.",
+      "delivery_sync_document_too_large": "A document is larger than 1 MB and cannot be sent.",
+      "delivery_sync_timeout": "The delivery platform did not respond in time. Try again.",
+      "delivery_sync_connection_failed": "Could not connect to the delivery platform. Try again.",
+      "delivery_sync_auth_failed": "The delivery platform rejected the API key.",
+      "delivery_sync_platform_rejected": "The delivery platform rejected the request.",
+      "delivery_sync_platform_error": "The delivery platform returned an unexpected response. Try again.",
+      "delivery_sync_document_failed": "The delivery platform could not save one or more documents.",
+      "delivery_sync_failed": "Sending to the delivery platform failed.",
       "oss_import_already_imported": "This file has already been imported.",
       "oss_import_download_failed": "The file could not be downloaded from object storage. Try again.",
       "oss_import_etag_changed": "The file changed while it was being imported. Refresh the list and try again.",
@@ -5244,5 +5259,32 @@
       "connected": "Your calendar is connected."
     }
   },
-  "recorderWords": "recorder, recording, notetaker, note taker, note-taker"
+  "recorderWords": "recorder, recording, notetaker, note taker, note-taker",
+  "deliverySync": {
+    "action": "Send to delivery platform",
+    "title": "Send to delivery platform",
+    "hint": "Send the transcript text and LLM summary as Markdown files to the delivery platform for colleagues to view.",
+    "confirmHint": "The transcript text and LLM summary of the following recordings will be sent as Markdown files to the delivery platform.",
+    "selectedCount": "{{count}} recording(s) to send:",
+    "send": "Send",
+    "sending": "Sending…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "retryFailed": "Retry failed",
+    "successCount": "Sent: {{count}}",
+    "failedCount": "Failed: {{count}}",
+    "failedDocs": "Failed documents: {{kinds}}",
+    "networkError": "Network error. Check your connection and try again.",
+    "failed": "Sending to the delivery platform failed.",
+    "status": {
+      "pending": "Waiting",
+      "sending": "Sending",
+      "success": "Sent",
+      "failed": "Failed"
+    },
+    "kind": {
+      "transcript": "Transcript",
+      "summary": "Summary"
+    }
+  }
 }

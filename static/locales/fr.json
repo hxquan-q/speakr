@@ -2999,7 +2999,8 @@
       "in_progress": "Import en cours",
       "imported": "Importé",
       "uploading": "Téléversement peut-être en cours"
-    }
+    },
+    "dateDir": "Dossier de date : {{date}}"
   },
   "preferences": {
     "keyboard": "Clavier",
@@ -4031,6 +4032,20 @@
       "transcriptionWarning": "{{percent}} de votre budget mensuel de transcription utilisé."
     },
     "apiError": {
+      "delivery_sync_disabled": "L'envoi vers la plateforme de livraison est désactivé sur ce serveur.",
+      "delivery_sync_not_configured": "La connexion à la plateforme de livraison n'est pas configurée sur ce serveur.",
+      "delivery_sync_invalid_ids": "Envoyez une liste non vide d'identifiants d'enregistrements.",
+      "delivery_sync_too_many_ids": "Sélectionnez au maximum {{max}} enregistrements à la fois.",
+      "delivery_sync_recording_not_found": "Enregistrement introuvable.",
+      "delivery_sync_no_content": "Cet enregistrement n'a ni transcription ni résumé à envoyer.",
+      "delivery_sync_document_too_large": "Un document dépasse 1 Mo et ne peut pas être envoyé.",
+      "delivery_sync_timeout": "La plateforme de livraison n'a pas répondu à temps. Réessayez.",
+      "delivery_sync_connection_failed": "Impossible de se connecter à la plateforme de livraison. Réessayez.",
+      "delivery_sync_auth_failed": "La plateforme de livraison a refusé la clé API.",
+      "delivery_sync_platform_rejected": "La plateforme de livraison a rejeté la requête.",
+      "delivery_sync_platform_error": "La plateforme de livraison a renvoyé une réponse inattendue. Réessayez.",
+      "delivery_sync_document_failed": "La plateforme de livraison n'a pas pu enregistrer un ou plusieurs documents.",
+      "delivery_sync_failed": "L'envoi vers la plateforme de livraison a échoué.",
       "oss_import_already_imported": "Ce fichier a déjà été importé.",
       "oss_import_download_failed": "Le fichier n'a pas pu être téléchargé depuis le stockage d'objets. Réessayez.",
       "oss_import_etag_changed": "Le fichier a changé pendant l'importation. Actualisez la liste et réessayez.",
@@ -5244,5 +5259,32 @@
       "connected": "Votre calendrier est connecté."
     }
   },
-  "recorderWords": "enregistreur, enregistrement, enregistre"
+  "recorderWords": "enregistreur, enregistrement, enregistre",
+  "deliverySync": {
+    "action": "Envoyer à la plateforme de livraison",
+    "title": "Envoyer à la plateforme de livraison",
+    "hint": "Envoyez la transcription et le résumé LLM au format Markdown à la plateforme de livraison pour que vos collègues puissent les consulter.",
+    "confirmHint": "La transcription et le résumé LLM des enregistrements suivants seront envoyés au format Markdown à la plateforme de livraison.",
+    "selectedCount": "{{count}} enregistrement(s) à envoyer :",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "retryFailed": "Réessayer les échecs",
+    "successCount": "Envoyés : {{count}}",
+    "failedCount": "Échecs : {{count}}",
+    "failedDocs": "Documents en échec : {{kinds}}",
+    "networkError": "Erreur réseau. Vérifiez votre connexion et réessayez.",
+    "failed": "L'envoi vers la plateforme de livraison a échoué.",
+    "status": {
+      "pending": "En attente",
+      "sending": "Envoi",
+      "success": "Envoyé",
+      "failed": "Échec"
+    },
+    "kind": {
+      "transcript": "Transcription",
+      "summary": "Résumé"
+    }
+  }
 }

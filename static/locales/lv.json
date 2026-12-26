@@ -2999,7 +2999,8 @@
       "in_progress": "Importē",
       "imported": "Importēts",
       "uploading": "Iespējams, vēl augšupielādējas"
-    }
+    },
+    "dateDir": "Datuma mape: {{date}}"
   },
   "preferences": {
     "keyboard": "Tastatūra",
@@ -4031,6 +4032,20 @@
       "transcriptionWarning": "Izlietots {{percent}} no Jūsu mēneša transkripcijas budžeta."
     },
     "apiError": {
+      "delivery_sync_disabled": "Sūtīšana uz piegādes platformu šajā serverī ir atspējota.",
+      "delivery_sync_not_configured": "Savienojums ar piegādes platformu šajā serverī nav konfigurēts.",
+      "delivery_sync_invalid_ids": "Nosūtiet ne tukšu ierakstu id sarakstu.",
+      "delivery_sync_too_many_ids": "Vienlaikus atlasiet ne vairāk kā {{max}} ierakstus.",
+      "delivery_sync_recording_not_found": "Ieraksts nav atrasts.",
+      "delivery_sync_no_content": "Šim ierakstam nav transkripta vai kopsavilkuma, ko nosūtīt.",
+      "delivery_sync_document_too_large": "Dokuments ir lielāks par 1 MB un to nevar nosūtīt.",
+      "delivery_sync_timeout": "Piegādes platforma īstajā laikā neatsaucās. Mēģiniet vēlreiz.",
+      "delivery_sync_connection_failed": "Neizdevās izveidot savienojumu ar piegādes platformu. Mēģiniet vēlreiz.",
+      "delivery_sync_auth_failed": "Piegādes platforma noraidīja API atslēgu.",
+      "delivery_sync_platform_rejected": "Piegādes platforma noraidīja pieprasījumu.",
+      "delivery_sync_platform_error": "Piegādes platforma atgrieza negaidītu atbildi. Mēģiniet vēlreiz.",
+      "delivery_sync_document_failed": "Piegādes platforma nespēja saglabāt vienu vai vairākus dokumentus.",
+      "delivery_sync_failed": "Sūtīšana uz piegādes platformu neizdevās.",
       "oss_import_already_imported": "Šis fails jau ir importēts.",
       "oss_import_download_failed": "Failu neizdevās lejupielādēt no objektu krātuves. Mēģiniet vēlreiz.",
       "oss_import_etag_changed": "Fails importēšanas laikā mainījās. Atjauniniet sarakstu un mēģiniet vēlreiz.",
@@ -5244,5 +5259,32 @@
       "connected": "Jūsu kalendārs ir pievienots."
     }
   },
-  "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta"
+  "recorderWords": "ieraksts, ierakstītājs, ierakstitajs, ieraksta",
+  "deliverySync": {
+    "action": "Sūtīt uz piegādes platformu",
+    "title": "Sūtīt uz piegādes platformu",
+    "hint": "Nosūti transkripcijas tekstu un LLM kopsavilkumu kā Markdown failus uz piegādes platformu, lai kolēģi varētu tos skatīt.",
+    "confirmHint": "Turpmāk minēto ierakstu transkripcijas teksts un LLM kopsavilkums tiks nosūtīts kā Markdown faili uz piegādes platformu.",
+    "selectedCount": "{{count}} ieraksts(-i) sūtīšanai:",
+    "send": "Sūtīt",
+    "sending": "Sūta…",
+    "cancel": "Atcelt",
+    "close": "Aizvērt",
+    "retryFailed": "Atkārtot neizdevušos",
+    "successCount": "Nosūtīti: {{count}}",
+    "failedCount": "Neizdevās: {{count}}",
+    "failedDocs": "Neizdevušies dokumenti: {{kinds}}",
+    "networkError": "Tīkla kļūda. Pārbaudi savienojumu un mēģini vēlreiz.",
+    "failed": "Sūtīšana uz piegādes platformu neizdevās.",
+    "status": {
+      "pending": "Gaida",
+      "sending": "Sūta",
+      "success": "Nosūtīts",
+      "failed": "Neizdevās"
+    },
+    "kind": {
+      "transcript": "Transkripcija",
+      "summary": "Kopsavilkums"
+    }
+  }
 }

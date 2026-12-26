@@ -217,6 +217,14 @@
                 class="bulk-act" :title="t('mergeRecordings.title')" :aria-label="t('mergeRecordings.title')">
             <i class="fas fa-object-group" aria-hidden="true"></i>
         </button>
+        {% if current_user.is_authenticated and show_delivery_sync_button is defined and show_delivery_sync_button %}
+        <div class="bulk-bar__sep" aria-hidden="true"></div>
+        <button type="button" @click="openDeliverySyncModal(selectedRecordings)"
+                data-delivery-sync-bulk
+                class="bulk-act" :title="t('deliverySync.action')" :aria-label="t('deliverySync.action')">
+            <i class="fas fa-paper-plane" aria-hidden="true"></i>
+        </button>
+        {% endif %}
         <div class="bulk-bar__sep" aria-hidden="true"></div>
         <button type="button" @click="openBulkDeleteModal"
                 class="bulk-act bulk-act--danger" :title="t('bulkActions.deleteSelected')" :aria-label="t('bulkActions.deleteSelected')">

@@ -41,6 +41,17 @@
             <!-- Per-tab action toolbar. Each tab surfaces its own contextual
                  actions. While editing, the same slot carries Cancel/Save. -->
             <div class="tabs-bar__actions">
+                {% if current_user.is_authenticated and show_delivery_sync_button is defined and show_delivery_sync_button %}
+                <button v-if="!selectedRecording.incognito"
+                        type="button"
+                        data-delivery-sync-open
+                        @click="openDeliverySyncModal([selectedRecording])"
+                        class="btn btn--icon"
+                        :title="t('deliverySync.action')"
+                        :aria-label="t('deliverySync.action')">
+                    <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                </button>
+                {% endif %}
                 <!-- Summary actions -->
                 <template v-if="selectedTab === 'summary' && selectedRecording.summary">
                     <template v-if="!editingSummary">

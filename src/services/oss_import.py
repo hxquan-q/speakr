@@ -23,6 +23,7 @@ from src.database import db
 from src.models import OssAutoImportObject
 from src.services import oss_import_ledger as ledger
 from src.services.oss_import_ledger import external_ref_token
+from src.services.oss_key_dates import date_dir_of_key
 
 # The same extension list the watch folder accepts (src/file_monitor.py).
 AUDIO_VIDEO_EXTENSIONS = frozenset({
@@ -161,6 +162,7 @@ def _object_summary(obj, config, ledger_rows, now):
         'etag': etag,
         'error': row.error if status == 'failed' and row else None,
         'attempts': row.attempts if row else 0,
+        'date_dir': date_dir_of_key(key),
     }
 
 

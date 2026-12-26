@@ -93,6 +93,13 @@
                             <div class="t-meta mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                                 <span v-text="ossImportFormatSize(file.size)"></span>
                                 <span v-if="file.last_modified" v-text="ossImportFormatTime(file.last_modified)"></span>
+                                <span v-if="file.date_dir" data-oss-import-date
+                                      class="inline-flex items-center gap-1"
+                                      :title="t('ossImport.dateDir', { date: file.date_dir })"
+                                      :aria-label="t('ossImport.dateDir', { date: file.date_dir })">
+                                    <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                                    <span v-text="file.date_dir"></span>
+                                </span>
                                 <span v-if="file.modified_recently" data-oss-import-uploading v-text="t('ossImport.status.uploading')"></span>
                             </div>
                             <p v-if="ossImportRowMessage(file)" class="t-meta mt-1"
