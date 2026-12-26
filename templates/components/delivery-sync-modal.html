@@ -1,0 +1,109 @@
+<!-- Send to the delivery platform dialog (composables/delivery-sync.js).
+     First lists the recordings and what will be sent; then sends them one at
+     a time (POST /admin/delivery-sync/send, one recording per request) and
+     shows each row's status and failure reason. Failed rows can be retried.
+     Esc, the backdrop or the close button close it; rows not sent yet stop
+     when it closes. -->
+<div v-if="showDeliverySyncModal"
+     @click.self="closeDeliverySyncModal"
+     @keydown.esc.stop="closeDeliverySyncModal"
+     tabindex="-1"
+     class="modal-overlay"
+     role="dialog"
+     aria-modal="true"
+     :aria-label="t('deliverySync.title')"
+     data-delivery-sync-modal>
+    <div class="modal-panel modal-panel--lg modal-panel--bottom-sheet">
+        <div class="modal-header">
+            <i class="fas fa-paper-plane text-xl text-[var(--text-accent)]" aria-hidden="true"></i>
+            <div class="flex-1 min-w-0">
+                <h3 class="modal-title" v-text="t('deliverySync.title')"></h3>
+                <div class="modal-subtitle" v-text="t('deliverySync.hint')"></div>
+            </div>
+            <button type="button" @click="closeDeliverySyncModal"
+                    data-delivery-sync-close
+                    class="modal-close" :title="t('buttons.close')" :aria-label="t('buttons.close')">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="modal-body">
+            <!-- Confirmation: what will be sent -->
+            <template v-if="deliverySyncPhase === 'confirm'">
+                <p class="t-body" v-text="t('deliverySync.confirmHint')"></p>
+                <p class="t-meta mt-2" data-delivery-sync-count
+                   v-text="t('deliverySync.selectedCount', { count: deliverySyncSelectedCount })"></p>
+                <ul class="mt-3 border border-[var(--border-primary)] rounded-lg divide-y divide-[var(--border-primary)] overflow-hidden">
+                    <li v-for="item in deliverySyncItems" :key="item.id"
+                        data-delivery-sync-confirm-item
+                        class="px-3 py-2 min-w-0">
+                        <span class="t-body-strong block break-words" v-text="item.title"></span>
+                    </li>
+                </ul>
+            </template>
+
+            <!-- Sending and results: one row per recording -->
+            <template v-else>
+                <ul class="border border-[var(--border-primary)] rounded-lg divide-y divide-[var(--border-primary)] overflow-hidden">
+                    <li v-for="item in deliverySyncItems" :key="item.id"
+                        data-delivery-sync-item
+                        :data-delivery-sync-status="item.status"
+                        class="flex items-start gap-3 px-3 py-2.5 min-w-0">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span class="t-body-strong break-words min-w-0" v-text="item.title"></span>
+                                <span class="pill-status" :class="deliverySyncStatusClass(item.status)"
+                                      v-text="deliverySyncStatusLabel(item.status)"></span>
+                            </div>
+                            <p v-if="item.status === 'failed'"
+                               class="t-meta mt-1 text-[var(--text-danger)] break-words"
+                               role="alert"
+                               v-text="deliverySyncItemMessage(item)"></p>
+                        </div>
+                    </li>
+                </ul>
+            </template>
+        </div>
+
+        <div class="modal-footer modal-footer--between flex-wrap">
+            <template v-if="deliverySyncPhase === 'confirm'">
+                <button type="button" @click="closeDeliverySyncModal"
+                        data-delivery-sync-cancel
+                        class="btn btn--ghost">
+                    <span v-text="t('deliverySync.cancel')"></span>
+                </button>
+            </template>
+            <p v-else-if="deliverySyncPhase === 'running'" class="t-meta" v-text="t('deliverySync.sending')"></p>
+            <div v-else class="flex flex-wrap items-center gap-x-4 gap-y-1" data-delivery-sync-summary>
+                <span class="t-meta" data-delivery-sync-success-count
+                      v-text="t('deliverySync.successCount', { count: deliverySyncSuccessCount })"></span>
+                <span class="t-meta" data-delivery-sync-failed-count
+                      v-text="t('deliverySync.failedCount', { count: deliverySyncFailedCount })"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 ml-auto">
+                <button v-if="deliverySyncPhase !== 'confirm' && deliverySyncHasFailed"
+                        type="button" data-delivery-sync-retry
+                        @click="retryFailedDeliverySync"
+                        :disabled="deliverySyncBusy"
+                        class="btn btn--ghost">
+                    <i class="fas" :class="deliverySyncBusy ? 'fa-spinner fa-spin' : 'fa-redo'" aria-hidden="true"></i>
+                    <span v-text="t('deliverySync.retryFailed')"></span>
+                </button>
+                <button v-if="deliverySyncPhase !== 'done'"
+                        type="button" data-delivery-sync-confirm
+                        @click="confirmDeliverySync"
+                        :disabled="!deliverySyncConfirmEnabled"
+                        :class="['btn btn--primary', { 'cursor-wait': deliverySyncBusy }]">
+                    <i class="fas" :class="deliverySyncBusy ? 'fa-spinner fa-spin' : 'fa-paper-plane'" aria-hidden="true"></i>
+                    <span v-text="deliverySyncBusy ? t('deliverySync.sending') : t('deliverySync.send')"></span>
+                </button>
+                <button v-if="deliverySyncPhase !== 'confirm'"
+                        type="button" @click="closeDeliverySyncModal"
+                        data-delivery-sync-close-footer
+                        class="btn btn--primary">
+                    <span v-text="t('deliverySync.close')"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

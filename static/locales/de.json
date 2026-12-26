@@ -2926,6 +2926,7 @@
     "newRecording": "Neue Aufnahme",
     "backToRecordings": "Aufnahmen",
     "notifications": "Benachrichtigungen",
+    "ossImport": "Aus OSS importieren",
     "recording": "Aufnahme",
     "settings": "Einstellungen",
     "signOut": "Abmelden",
@@ -2968,6 +2969,38 @@
     "transcriptionBudgetReached": "Ihr monatliches Transkriptionsbudget ist aufgebraucht. Neue Aufnahmen werden bis zum Beginn des nächsten Monats nicht transkribiert. Bitten Sie Ihren Administrator um mehr.",
     "recordingShared": "{{name}} hat „{{title}}“ mit Ihnen geteilt.",
     "recordingsShared": "{{name}} hat {{count}} Aufnahmen mit Ihnen geteilt."
+  },
+  "ossImport": {
+    "title": "Aus OSS importieren",
+    "hint": "Dateien im OSS-Posteingang werden einzeln in Speakr importiert. Dateien, die beim Schließen der Seite noch nicht begonnen wurden, werden nicht importiert.",
+    "loading": "Dateien werden geladen…",
+    "loadFailed": "Die Dateien konnten nicht geladen werden.",
+    "networkError": "Netzwerkfehler. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "empty": "Im OSS-Posteingang gibt es keine Audio- oder Videodateien.",
+    "emptyTitle": "Nichts zu importieren",
+    "disabledTitle": "Import aus OSS ist nicht verfügbar",
+    "disabled": "Der Import aus OSS ist auf diesem Server nicht aktiviert.",
+    "retryLoad": "Erneut versuchen",
+    "refresh": "Aktualisieren",
+    "selectAll": "Alle auswählen",
+    "totalCount": "{{count}} Datei(en) im Posteingang",
+    "nothingSelected": "Nichts ausgewählt",
+    "selectedSummary": "{{count}} Datei(en) importieren, insgesamt {{size}}",
+    "importSelected": "Auswahl importieren",
+    "importing": "Wird importiert…",
+    "retry": "Wiederholen",
+    "retryFailed": "Fehlgeschlagene wiederholen",
+    "loadMore": "Mehr laden",
+    "failed": "Der Import ist fehlgeschlagen.",
+    "status": {
+      "new": "Neu",
+      "failed": "Fehlgeschlagen",
+      "importing": "Wird importiert",
+      "in_progress": "Wird importiert",
+      "imported": "Importiert",
+      "uploading": "Wird möglicherweise noch hochgeladen"
+    },
+    "dateDir": "Datumsordner: {{date}}"
   },
   "preferences": {
     "keyboard": "Tastatur",
@@ -3999,6 +4032,35 @@
       "transcriptionWarning": "{{percent}} Ihres monatlichen Transkriptionsbudgets verbraucht."
     },
     "apiError": {
+      "delivery_sync_disabled": "Das Senden an die Delivery-Plattform ist auf diesem Server deaktiviert.",
+      "delivery_sync_not_configured": "Die Verbindung zur Delivery-Plattform ist auf diesem Server nicht konfiguriert.",
+      "delivery_sync_invalid_ids": "Senden Sie eine nicht leere Liste von Aufnahme-IDs.",
+      "delivery_sync_too_many_ids": "Wählen Sie höchstens {{max}} Aufnahmen auf einmal aus.",
+      "delivery_sync_recording_not_found": "Aufnahme nicht gefunden.",
+      "delivery_sync_no_content": "Diese Aufnahme enthält keine Transkription und keine Zusammenfassung zum Senden.",
+      "delivery_sync_document_too_large": "Ein Dokument ist größer als 1 MB und kann nicht gesendet werden.",
+      "delivery_sync_timeout": "Die Delivery-Plattform hat nicht rechtzeitig geantwortet. Versuchen Sie es erneut.",
+      "delivery_sync_connection_failed": "Verbindung zur Delivery-Plattform fehlgeschlagen. Versuchen Sie es erneut.",
+      "delivery_sync_auth_failed": "Die Delivery-Plattform hat den API-Schlüssel abgelehnt.",
+      "delivery_sync_platform_rejected": "Die Delivery-Plattform hat die Anfrage abgelehnt.",
+      "delivery_sync_platform_error": "Die Delivery-Plattform hat eine unerwartete Antwort geliefert. Versuchen Sie es erneut.",
+      "delivery_sync_document_failed": "Die Delivery-Plattform konnte ein oder mehrere Dokumente nicht speichern.",
+      "delivery_sync_failed": "Das Senden an die Delivery-Plattform ist fehlgeschlagen.",
+      "oss_import_already_imported": "Diese Datei wurde bereits importiert.",
+      "oss_import_download_failed": "Die Datei konnte nicht vom Objektspeicher heruntergeladen werden. Versuche es erneut.",
+      "oss_import_etag_changed": "Die Datei hat sich während des Imports geändert. Aktualisiere die Liste und versuche es erneut.",
+      "oss_import_extension_not_allowed": "Nur Audio- und Videodateien können importiert werden.",
+      "oss_import_failed": "Der Import ist fehlgeschlagen. Weitere Details stehen im Serverprotokoll.",
+      "oss_import_in_progress": "Diese Datei wird bereits importiert. Versuche es gleich noch einmal.",
+      "oss_import_ingest_failed": "Die Datei wurde heruntergeladen, konnte aber nicht als Aufnahme gespeichert werden.",
+      "oss_import_invalid_key": "Die Datei liegt außerhalb des Posteingangsordners.",
+      "oss_import_invalid_keys": "Sende eine Liste von Objektschlüsseln zum Importieren.",
+      "oss_import_invalid_paging": "Die Listenposition muss eine ganze Zahl ab null sein.",
+      "oss_import_not_configured": "Der Import aus OSS ist auf diesem Server nicht eingerichtet.",
+      "oss_import_not_found": "Die Datei existiert nicht mehr im Objektspeicher.",
+      "oss_import_prefix_invalid": "Das OSS-Posteingangspräfix ist nicht korrekt eingerichtet.",
+      "oss_import_recently_modified": "Die Datei wurde gerade geändert und wird möglicherweise noch hochgeladen. Versuche es gleich noch einmal.",
+      "oss_import_too_many_keys": "Wähle höchstens {{max}} Dateien auf einmal aus.",
       "access_denied": "Zugriff verweigert",
       "admin_required": "Administratorzugriff erforderlich",
       "already_group_member": "Der Benutzer ist bereits Mitglied dieser Gruppe",
@@ -5197,5 +5259,32 @@
       "connected": "Ihr Kalender ist verbunden."
     }
   },
-  "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll"
+  "recorderWords": "aufnahme, aufzeichnung, rekorder, protokoll",
+  "deliverySync": {
+    "action": "An Lieferplattform senden",
+    "title": "An Lieferplattform senden",
+    "hint": "Transkripttext und LLM-Zusammenfassung als Markdown-Dateien an die Lieferplattform senden, damit Kollegen sie ansehen können.",
+    "confirmHint": "Transkripttext und LLM-Zusammenfassung der folgenden Aufnahmen werden als Markdown-Dateien an die Lieferplattform gesendet.",
+    "selectedCount": "{{count}} Aufnahme(n) zum Senden:",
+    "send": "Senden",
+    "sending": "Wird gesendet…",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "retryFailed": "Fehlgeschlagene erneut versuchen",
+    "successCount": "Gesendet: {{count}}",
+    "failedCount": "Fehlgeschlagen: {{count}}",
+    "failedDocs": "Fehlgeschlagene Dokumente: {{kinds}}",
+    "networkError": "Netzwerkfehler. Prüfe deine Verbindung und versuche es erneut.",
+    "failed": "Senden an die Lieferplattform fehlgeschlagen.",
+    "status": {
+      "pending": "Wartet",
+      "sending": "Wird gesendet",
+      "success": "Gesendet",
+      "failed": "Fehlgeschlagen"
+    },
+    "kind": {
+      "transcript": "Transkript",
+      "summary": "Zusammenfassung"
+    }
+  }
 }

@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "delivery-platform-sync",
+  "reviewed_at": "2026-12-25T18:07:18-08:00",
+  "mode": "delegate",
+  "review_base": "6b7213ce4eab6fc94995f5223f3acde5e8c27989",
+  "scope_source": "git+fixes+notes",
+  "summary": {
+    "total_files": 77,
+    "reviewed_files": 54,
+    "skipped_files": 23,
+    "coverage_rate": 0.7013,
+    "note": "CP3 R1 delegate re-review (no native ocr). review_base comes from 06-review-fixes.md. Candidates = fixes.md files U 04-impl notes U tracked diff vs review_base (21) U untracked (56, includes peer 06-review-spec-R1.json; gitignored build outputs excluded) = 77. Focus: F1-F5 fixes and blast radius; non-fix files were checked by mtime/content against the initial review and marked reviewed with that reason; 22 evidence PNGs and the process board are skipped with reasons. Local re-run in one process of the 4 focused CP3 test files (title_fallback, logging, platform_client, documents): 178 passed. Results: F1/F2/F3/F4 fixed; F6 still waived/untouched; F5 has a residual low bug (IDNAError escapes _normalized_base_url/load_config for invalid A-label hosts), 0 critical/high/medium new findings."
+  },
+  "defense_audit": {
+    "status": "present",
+    "entries": [
+      {
+        "path": "src/services/delivery_platform_client.py",
+        "line": 44,
+        "kind": "optional_assertion",
+        "evidence": "getattr(item, 'marker', None) scans target.filters for an already-installed _SuppressDuringSend. target.filters may legitimately contain other logging.Filter instances such as NoQueryString (src/utils/log_filters.py), which has no marker attribute; None/default simply means 'not this filter'. All items are logging.Filter objects, no test-double-only path and no capability fallback; idempotency is covered by re-import/reload behavior.",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/delivery_sync_documents.py",
+        "line": 146,
+        "kind": "unreachable_branch",
+        "evidence": "_truncate_title is called only from _document_filename line 165 when len(safe_title) > 163. safe_title is already _safe_segment(title) or f'Recording {recording_id}'; _safe_segment strips leading/trailing spaces and dots after whitespace folding, so its first character is never space/dot and safe_title[:163].rstrip(' .') is always non-empty. The `or Recording <id>` fallback is therefore unreachable from current callers; harmless internal-invariant guard, no security or data path.",
+        "category": "missing_capability_allow",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "templates/components/detail/desktop-right-panel.html",
+        "line": 44,
+        "kind": "optional_assertion",
+        "evidence": "show_delivery_sync_button is defined: the variable is passed only by src/api/recordings.py::index() (home routes); shared pages (account/admin and other templates including this panel) do not define it and must hide the entry per AC-1. Covered by tests/test_delivery_sync_routes.py::test_shared_pages_never_render_the_buttons; unchanged in CP3.",
+        "category": "missing_capability_allow",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "templates/components/sidebar.html",
+        "line": 220,
+        "kind": "optional_assertion",
+        "evidence": "show_delivery_sync_button is defined: same guard as desktop-right-panel.html; shared templates/account/admin pages do not pass it and hiding the bulk entry is required by AC-1; unchanged in CP3.",
+        "category": "missing_capability_allow",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "static/js/modules/composables/delivery-sync.js",
+        "line": 16,
+        "kind": "optional_assertion",
+        "evidence": "window.i18n ? window.i18n.t(key, params) : key matches the existing composable convention (oss-import.js:19, folders.js:11, modals.js:11, recordings.js:14); in the browser i18n is always loaded, the fallback only returns the raw key in non-browser/unit contexts; unchanged in CP3.",
+        "category": "missing_capability_allow",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "static/js/modules/composables/delivery-sync.js",
+        "line": 45,
+        "kind": "optional_assertion",
+        "evidence": "typeof document === 'undefined' guard plus document.querySelector(...)?.focus() at line 46: same guard exists in other composables (find-replace.js:69, csrf-core.js:18); optional chaining only handles the null result of querySelector when the modal is not in the DOM yet, and document always exists in the browser; unchanged in CP3.",
+        "category": "missing_capability_allow",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      }
+    ]
+  },
+  "fix_impact": {
+    "status": "issues_found",
+    "items": [
+      {
+        "path": "src/services/delivery_sync_documents.py",
+        "symbol": "_document_filename / _truncate_title / _document / build_payload",
+        "checked": "F1: only caller of _document_filename is _document, called from build_payload; grep shows no other callers. Empty/whitespace/None title and cleaned-empty titles (///***, \\/:*?\"<>|, ' ... ') all resolve the filename meeting-name segment to Recording <id>; payload title and heading use _title consistently (illegal-only keeps raw payload title per AC-2, which is the spec-axis open question, not a logic defect). Truncation at 163 leaves non-empty safe_title; F6 _truncate_people logic unchanged and test_filename_very_long_title_drops_people_and_truncates_title still asserts people drop. F1 tests (documents + title_fallback) pass locally (69 + 6).",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/delivery_platform_client.py",
+        "symbol": "_install_log_filters / _SuppressDuringSend / send_documents",
+        "checked": "F2: no import-time setLevel remains (grep setLevel in src/services/delivery_platform_client.py is empty). Filter is attached idempotently (marker check) to httpx and httpcore plus the 5 real httpcore 1.0.9 child loggers (connection/http11/http2/proxy/socks; verified against installed package source and httpx 0.29.0 which logs only via 'httpx'). send_documents sets the ContextVar before _post and resets in try/finally; timeout, HTTPError and BaseException paths reset. _interpret_response runs after reset and logs only status/stable code. Other httpx INFO logs after import/send still emitted (test_delivery_sync_logging + test_log_content 17 in cp3_verify); tests pass locally (logging 3 + client logging group 4).",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/delivery_platform_client.py",
+        "symbol": "_normalized_base_url / load_config",
+        "checked": "F5: valid http/https roots, explicit non-default ports, trailing slash, bracketed IPv6 and IDN hosts are accepted; trailing slash is removed. Note str(url) normalizes scheme/host case to lowercase, IDN to punycode, and drops an explicit default port (e.g. :80/:443), which is semantically equivalent but not byte-identical to the old raw rstrip('/') form; no test depends on the old casing/port. Malformed cases in tests ([::1]bad, NBSP host, 11 old cases) are rejected as not_configured. RESIDUAL BUG: url.host at line 97 (outside the try) decodes IDNA and raises idna.IDNAError/InvalidCodepoint (ValueError subclasses) for invalid A-label hosts; local check with httpx 0.29.0 shows _normalized_base_url('http://xn--/') and load_config() raise IDNAError instead of returning '' / delivery_sync_not_configured (see finding).",
+        "verdict": "broken"
+      },
+      {
+        "path": "src/api/recordings.py",
+        "symbol": "index() show_delivery_sync_button / load_config call",
+        "checked": "F5 blast radius: lines 1338-1340 call _delivery_client.load_config() unguarded for every authenticated user on the home routes, before/regardless of enabled. With the residual IDNAError from _normalized_base_url, a misconfigured IDNA host breaks the home page with an unhandled exception instead of showing the entry (AC-1 expects entry shown on invalid config). See finding.",
+        "verdict": "broken"
+      },
+      {
+        "path": "src/services/delivery_sync.py",
+        "symbol": "sync_recordings / load_config",
+        "checked": "F5 blast radius: load_config() is called at line 32 before per-record handling and outside _sync_one's try; an IDNAError propagates to src/api/delivery_sync.py send_recordings' generic except, returning 500 unexpected_error_ref rather than 503 delivery_sync_not_configured. Other sync flow unchanged by fixes. See finding.",
+        "verdict": "broken"
+      },
+      {
+        "path": "tests/delivery_sync_support.py",
+        "symbol": "ds_world fixture",
+        "checked": "F3: previous __dict__ membership and value are saved via _safe sentinel through app_module.__dict__.get (does not trigger module __getattr__); teardown pops when originally absent and restores the old value when present; outer finally covers app.app_context() failure, SyncWorld() constructor failure, yield/cleanup failure. All ds_world consumers (documents/title_fallback/routes/service/summary_errors) benefit. cp3_verify ran same-process check and test_shares_authz (56 passed). Gap: no committed regression test guards this restoration (see finding).",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/delivery-platform-sync/05-tests.md",
+        "symbol": "F4 evidence corrections + CP3 verify section",
+        "checked": "F4: old 09/10 descriptions corrected and cp3-verify 11 PNGs exist with expected dimensions (1280x800 x8, 375x720 x3); PC 1280 metrics table has 4 states with scrollWidth<=clientWidth and panel bounds; counts 29+100+69+16+57+2+6+3+17+56=355 consistent; Vitest 11 and browser 78 recorded. Stale pre-CP3 lines remain at 73 (old test name) and 189 (old recording_<id> filename behavior) and are reported as a low documentation finding.",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/delivery-platform-sync/01-spec.md",
+        "symbol": "AC-3 filename rule / F6 known status",
+        "checked": "F1/F6 wording: AC-3 now says empty or cleaned-empty meeting segment uses Recording <id>; F6 known status (title >=161 chars drops people) recorded as waived. 02-plan.md line 83 and 03-tickets/T01.md line 18 carry the same Recording <id> rule. No code or test change for F6; test still asserts people drop.",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/delivery-platform-sync/06-review-fixes.md",
+        "symbol": "F1-F6 scope / review_base / F6 waiver",
+        "checked": "review_base matches task (6b7213c) and review_axis=dual. Fix files and mtimes align with the fix list: tracked files were untouched after the initial review; only delivery_sync_documents.py, delivery_platform_client.py, delivery_sync_support.py, three test files, 05-tests/01-spec/02-plan/T01, 06-review-fixes/STATE and new evidence screenshots changed in CP3. F6 has no code/test change.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_delivery_sync_title_fallback.py",
+        "symbol": "F1 parametrized assertions",
+        "checked": "6 cases (empty/blank/None x3, illegal-only x3) assert exact filenames for both transcript and summary (Recording <id>_2026-12-24_张三、李四_原文/摘要.md) and heading prefix; illegal-only asserts heading matches payload title without pinning payload title (matches spec-axis open question). Not weakened; ran 6 passed locally with documents 69.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_delivery_sync_logging.py",
+        "symbol": "F2 log scope tests",
+        "checked": "3 cases: success and 500 send under root+7 loggers DEBUG assert no base URL/loopback/port/path/API_KEY/Bearer/platform body secret; failure case also asserts own 500 + stable code log exists; third case asserts unrelated httpx INFO emitted after import and send. Red-before-green evidence is recorded in 05-tests (URL captured before fix). Ran 3 passed locally.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_delivery_platform_client.py",
+        "symbol": "F5 malformed host cases",
+        "checked": "New parametrized test covers http://[::1]bad and host with NBSP, asserting both _normalized_base_url=='' and config_error. Existing 11 invalid-URL params and 4 log-leak tests unchanged. Missing coverage of invalid A-label hosts reflects the residual bug; see finding. Ran 100 passed locally.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_delivery_sync_documents.py",
+        "symbol": "F1 in-place expectations",
+        "checked": "test_empty_title_fallback (3 params) expects Recording <id> filename; illegal-only test renamed to ..._recording_title and expects Recording <id> filename + heading matches payload title. File is exactly 500 physical lines (limit is >500). Other tests unchanged. Ran 69 passed locally.",
+        "verdict": "ok"
+      }
+    ]
+  },
+  "file_verdicts": [
+    {"path": "config/env.example", "status": "reviewed", "reason": "与初审一致；CP3 修复未改（mtime 早于修复轮）；4 个 env 仅占位/默认值，无真实凭据"},
+    {"path": "conftest.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；SECRET_FILE_BASE_NAMES 含 DELIVERY_PLATFORM_API_KEY"},
+    {"path": "docs/admin-guide/audit-log.md", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；新增 recording.delivery_synced 行"},
+    {"path": "docs/devflow/CONSTRAINTS.md", "status": "reviewed", "reason": "红线 C1/C2 对照；无敏感标识"},
+    {"path": "docs/devflow/QUEUE.md", "status": "skipped", "reason": "流程看板，非实现/非本轮修复输入"},
+    {"path": "docs/devflow/delivery-platform-sync/00-requirement.md", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "docs/devflow/delivery-platform-sync/01-spec.md", "status": "reviewed", "reason": "CP3 已同步 AC-3 文件名兜底 Recording <id> 与 F6 现状说明；与实现/02-plan/T01 对照一致；payload title 清洗后空边界由 spec 轴 open_question 记录"},
+    {"path": "docs/devflow/delivery-platform-sync/02-plan.md", "status": "reviewed", "reason": "CP3 已同步 Recording <id> 口径与 F2 发送期日志方案；与实现一致"},
+    {"path": "docs/devflow/delivery-platform-sync/03-tickets/T01.md", "status": "reviewed", "reason": "CP3 已同步 Recording <id> 口径；补充验收与实现一致"},
+    {"path": "docs/devflow/delivery-platform-sync/03-tickets/T02.md", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "docs/devflow/delivery-platform-sync/04-impl/T01-notes.md", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；属历史实现记录，旧 recording_<id>/全局 setLevel 描述已被 CP3 修复取代（以 06-review-fixes/05-tests 为准）"},
+    {"path": "docs/devflow/delivery-platform-sync/04-impl/T02-notes.md", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/00-oss-modal-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/01-detail-button-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/02-detail-confirm-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/03-detail-success-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/04-batch-bar-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/05-batch-failed-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/06-batch-retried-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/07-not-configured-pc.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/08-list-375.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/09-confirm-375.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/10-results-375.png", "status": "skipped", "reason": "测试证据截图（非实现代码）；本轴未逐图目视，初审/业务轴已核对，不涉修复逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/00-oss-modal-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/01-detail-button-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/02-detail-confirm-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/03-detail-success-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/04-batch-bar-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/05-batch-failed-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/06-batch-retried-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/07-not-configured-pc.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 1280x800 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/08-list-375.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 375x720 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/09-confirm-375.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 375x720 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-evidence/cp3-verify/10-results-375.png", "status": "skipped", "reason": "CP3 复验测试证据截图；已核对存在与 375x720 尺寸，本轴未逐图目视，不涉代码逻辑"},
+    {"path": "docs/devflow/delivery-platform-sync/05-tests.md", "status": "reviewed", "reason": "CP3 已更新 F1-F5 复验、F4 证据更正与 PC 1280 溢出度量；发现残留旧口径引用（line 73/189，见 findings 低）"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-fixes.md", "status": "reviewed", "reason": "review_base=6b7213c、review_axis=dual；F1-F5 与 F6 waiver 明确，与修复文件/测试对照一致"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-logic.json", "status": "reviewed", "reason": "初审逻辑轴产物（mode delegate）；参考对照未改；其 F2/F3/F5 等 finding 已按 fixes 处理"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json", "status": "reviewed", "reason": "同轮业务轴 R1 产物（参考对照，非实现）；0 findings；F1 payload title 边界列为 open_question"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-spec.json", "status": "reviewed", "reason": "初审业务轴产物；F1/F2 findings 与修复闭环对照"},
+    {"path": "docs/devflow/delivery-platform-sync/STATE.md", "status": "reviewed", "reason": "history 记录 CP3 放行/修复/复验；无本机路径/凭据"},
+    {"path": "docs/devflow/delivery-platform-sync/research/platform-api-draft.md", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "docs/devflow/delivery-platform-sync/research/similar-projects.md", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "src/services/delivery_sync_documents.py", "status": "reviewed", "reason": "CP3 已改 F1 文件名空/清洗后空兜底 Recording <id>；调用方/边界/测试一致；F6 未动；见 fix_impact"},
+    {"path": "src/services/delivery_platform_client.py", "status": "reviewed", "reason": "CP3 已改 F2（ContextVar+Filter 发送期压制）与 F5（httpx.URL 校验）；F5 残留非法 A-label host 抛 IDNAError（见 findings 低）"},
+    {"path": "src/api/delivery_sync.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；参数校验/错误码映射/异常日志脱敏"},
+    {"path": "src/api/recordings.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；index() 无保护调用 load_config，F5 残留异常会波及首页（见 findings）"},
+    {"path": "src/app.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；豁免内注册蓝图"},
+    {"path": "src/services/audit.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；豁免内 EVENTS 注册"},
+    {"path": "src/services/delivery_sync.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；load_config 在逐条处理前，F5 残留异常由路由捕获为 500（见 findings）"},
+    {"path": "src/services/oss_import.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；仅增量 date_dir"},
+    {"path": "src/services/oss_key_dates.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "src/utils/secret_env.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；SECRET_NAMES 注册"},
+    {"path": "static/js/app.modular.js", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；豁免内接线"},
+    {"path": "static/js/modules/composables/delivery-sync.js", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；既有 defense 条目仍有效"},
+    {"path": "static/js/modules/composables/delivery-sync.test.js", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；Vitest 11"},
+    {"path": "static/locales/de.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；键集与 en 一致"},
+    {"path": "static/locales/en.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；基准键集"},
+    {"path": "static/locales/es.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；键集与 en 一致"},
+    {"path": "static/locales/fr.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；键集与 en 一致"},
+    {"path": "static/locales/lv.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；键集与 en 一致"},
+    {"path": "static/locales/pt-BR.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；键集与 en 一致"},
+    {"path": "static/locales/ru.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；键集与 en 一致"},
+    {"path": "static/locales/zh.json", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；键集与 en 一致"},
+    {"path": "templates/components/delivery-sync-modal.html", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "templates/components/detail/desktop-right-panel.html", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；第 44 行 defense 条目仍有效"},
+    {"path": "templates/components/oss-import-modal.html", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "templates/components/sidebar.html", "status": "reviewed", "reason": "与初审一致；CP3 修复未改；第 220 行 defense 条目仍有效"},
+    {"path": "templates/index.html", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "tests/delivery_sync_support.py", "status": "reviewed", "reason": "CP3 已改 F3：ds_world 保存 __dict__ 原状、原无 pop/原有还原，外层 finally 覆盖 SyncWorld() 抛错；逻辑正确但缺持久回归测试（见 findings 低）"},
+    {"path": "tests/test_delivery_platform_client.py", "status": "reviewed", "reason": "CP3 加 F5 两参数（[::1]bad、NBSP host）；既有非法 URL/日志泄露用例保留；本地实跑 100 passed"},
+    {"path": "tests/test_delivery_sync_documents.py", "status": "reviewed", "reason": "CP3 就地更新 F1 期望/改名，恰 500 行（未超 >500 限）；其余用例未放松；本地实跑 69 passed"},
+    {"path": "tests/test_delivery_sync_logging.py", "status": "reviewed", "reason": "CP3 新增 F2 3 例（成功/500 发送 DEBUG 无 host/port/path/key；发送后其他 httpx INFO 仍输出）；本地实跑 3 passed"},
+    {"path": "tests/test_delivery_sync_routes.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "tests/test_delivery_sync_service.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "tests/test_delivery_sync_summary_errors.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"},
+    {"path": "tests/test_delivery_sync_title_fallback.py", "status": "reviewed", "reason": "CP3 新增 F1 6 例，断两文档文件名与标题行；本地实跑 6 passed"},
+    {"path": "tests/test_oss_import_date_dir.py", "status": "reviewed", "reason": "与初审一致；CP3 修复未改"}
+  ],
+  "findings": [
+    {
+      "path": "src/services/delivery_platform_client.py",
+      "content": "F5 residual: _normalized_base_url catches (httpx.InvalidURL, ValueError) only around httpx.URL(value) and url.port, but url.host at line 97 (and the URL normalization at line 105) is outside that try. url.host decodes IDNA and raises idna.IDNAError / InvalidCodepoint (both ValueError subclasses) for invalid A-label hosts. Locally verified with httpx 0.29.0 / idna: _normalized_base_url('http://xn--/'), 'http://xn--zz/' and 'http://xn--a/' raise IDNAError at line 97, and load_config() raises when DELIVERY_PLATFORM_BASE_URL is set to http://xn--/. Blast radius: src/api/recordings.py:1338-1340 calls load_config() unguarded for every authenticated user on the home routes (even when DELIVERY_PLATFORM_ENABLED=false), so a malformed IDNA base URL breaks the home page; src/services/delivery_sync.py:32 calls load_config() before per-record handling outside the per-record try, so the API returns 500 unexpected_error_ref from the generic route handler instead of 503 delivery_sync_not_configured. This violates AC-1/AC-2 and the F5 requirement that invalid base URLs yield delivery_sync_not_configured without raising. The two F5 test cases added ([::1]bad and NBSP host) pass, but invalid A-label hosts are not covered.",
+      "start_line": 97,
+      "end_line": 105,
+      "category": "bug",
+      "severity": "low",
+      "suggestion_code": "def _normalized_base_url(raw):\n    value = (raw or '').strip()\n    if not value or any(\n            ch.isspace() or ord(ch) <= 0x20 or ord(ch) == 0x7f for ch in value):\n        return ''\n    try:\n        url = httpx.URL(value)\n        host = url.host          # IDNA decode can raise idna.IDNAError\n        port = url.port\n        userinfo = url.userinfo\n        path = url.path\n        query = url.query\n        fragment = url.fragment\n        normalized = str(url).rstrip('/')\n    except (httpx.InvalidURL, ValueError):  # IDNAError subclasses ValueError\n        return ''\n    if url.scheme not in ('http', 'https') or not host or userinfo:\n        return ''\n    if port is not None and not 1 <= port <= 65535:\n        return ''\n    if query or fragment or '?' in value or '#' in value:\n        return ''\n    if path not in ('', '/'):\n        return ''\n    return normalized\n\n# Also add 'http://xn--/' to the parametrized malformed-host cases in\n# tests/test_delivery_platform_client.py."
+    },
+    {
+      "path": "tests/delivery_sync_support.py",
+      "content": "F3 is logically correct, but no committed test guards it: the restoration of ENABLE_INTERNAL_SHARING is verified only by a throwaway temp script and a same-process run in 05-tests (cp3_verify), and nothing under tests/ asserts after a ds_world teardown that the attribute is absent when it was initially absent, or that a failing SyncWorld() construction still restores it. Feature tests run in isolation would not fail if a later edit reintroduced the shadowing plain attribute that caused F3. Add a small persisted regression test for the save/restore path (normal exit, body exception, pre-existing attribute).",
+      "start_line": 283,
+      "end_line": 307,
+      "category": "test",
+      "severity": "low",
+      "suggestion_code": "# Extract the attribute save/restore from ds_world into a contextmanager in\n# tests/delivery_sync_support.py and unit-test it in a new small test file:\n@contextlib.contextmanager\ndef internal_sharing_enabled():\n    import src.app as app_module\n    missing = object()\n    saved = app_module.__dict__.get('ENABLE_INTERNAL_SHARING', missing)\n    app_module.ENABLE_INTERNAL_SHARING = True\n    try:\n        yield\n    finally:\n        if saved is missing:\n            app_module.__dict__.pop('ENABLE_INTERNAL_SHARING', None)\n        else:\n            app_module.__dict__['ENABLE_INTERNAL_SHARING'] = saved\n\n# test: with internal_sharing_enabled(): assert app_module.ENABLE_INTERNAL_SHARING is True\n# after: assert 'ENABLE_INTERNAL_SHARING' not in app_module.__dict__\n# and a second case raising inside the block asserts the same."
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/05-tests.md",
+      "content": "05-tests.md still contains pre-CP3 statements that contradict the F1 fix and current AC-3: line 189 says that for titles containing only illegal filename characters the filename falls back to recording_<id> and calls it compliant with AC-3, while the CP3 fix (and 01-spec AC-3 / the CP3 verify section) makes the filename meeting-name segment Recording <id>; line 73 in the top coverage summary still names the old test test_filename_illegal_only_title_falls_back_to_recording_id, which was renamed to test_filename_illegal_only_title_falls_back_to_recording_title (line 219). Update line 73 and line 189, or annotate line 189 as superseded by CP3 F1, so the report is internally consistent.",
+      "start_line": 189,
+      "end_line": 189,
+      "category": "documentation",
+      "severity": "low",
+      "suggestion_code": "# 05-tests.md line 73:\n#   test_filename_illegal_only_title_falls_back_to_recording_title\n# 05-tests.md line 189 (or annotate as superseded):\n#   标题仅含非法文件名字符时（如 ///***）：payload title 保留原值，\n#   文件名会议名段回退 Recording <id>（CP3 F1 已修，见 CP3 修复复验）。"
+    }
+  ]
+}

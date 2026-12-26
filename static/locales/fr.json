@@ -2926,6 +2926,7 @@
     "newRecording": "Nouvel enregistrement",
     "backToRecordings": "Enregistrements",
     "notifications": "Notifications",
+    "ossImport": "Importer depuis l’OSS",
     "recording": "Enregistrement",
     "settings": "Paramètres",
     "signOut": "Déconnexion",
@@ -2968,6 +2969,38 @@
     "transcriptionBudgetReached": "Votre budget mensuel de transcription est épuisé. Les nouveaux enregistrements ne sont pas transcrits jusqu’au début du mois suivant. Demandez-en davantage à votre administrateur.",
     "recordingShared": "{{name}} a partagé « {{title}} » avec vous.",
     "recordingsShared": "{{name}} a partagé {{count}} enregistrements avec vous."
+  },
+  "ossImport": {
+    "title": "Importer depuis l’OSS",
+    "hint": "Les fichiers de la boîte de réception OSS sont importés un par un dans Speakr. Les fichiers qui n’ont pas encore commencé lorsque la page est fermée ne seront pas importés.",
+    "loading": "Chargement des fichiers…",
+    "loadFailed": "Les fichiers n’ont pas pu être chargés.",
+    "networkError": "Erreur réseau. Vérifiez votre connexion et réessayez.",
+    "empty": "Il n’y a aucun fichier audio ou vidéo dans la boîte de réception OSS.",
+    "emptyTitle": "Rien à importer",
+    "disabledTitle": "L’import depuis l’OSS n’est pas disponible",
+    "disabled": "L’import depuis l’OSS n’est pas activé sur ce serveur.",
+    "retryLoad": "Réessayer",
+    "refresh": "Actualiser",
+    "selectAll": "Tout sélectionner",
+    "totalCount": "{{count}} fichier(s) dans la boîte de réception",
+    "nothingSelected": "Rien de sélectionné",
+    "selectedSummary": "Importer {{count}} fichier(s), {{size}} au total",
+    "importSelected": "Importer la sélection",
+    "importing": "Import en cours…",
+    "retry": "Réessayer",
+    "retryFailed": "Réessayer les échecs",
+    "loadMore": "Charger plus",
+    "failed": "L’import a échoué.",
+    "status": {
+      "new": "Nouveau",
+      "failed": "Échec",
+      "importing": "Import en cours",
+      "in_progress": "Import en cours",
+      "imported": "Importé",
+      "uploading": "Téléversement peut-être en cours"
+    },
+    "dateDir": "Dossier de date : {{date}}"
   },
   "preferences": {
     "keyboard": "Clavier",
@@ -3999,6 +4032,35 @@
       "transcriptionWarning": "{{percent}} de votre budget mensuel de transcription utilisé."
     },
     "apiError": {
+      "delivery_sync_disabled": "L'envoi vers la plateforme de livraison est désactivé sur ce serveur.",
+      "delivery_sync_not_configured": "La connexion à la plateforme de livraison n'est pas configurée sur ce serveur.",
+      "delivery_sync_invalid_ids": "Envoyez une liste non vide d'identifiants d'enregistrements.",
+      "delivery_sync_too_many_ids": "Sélectionnez au maximum {{max}} enregistrements à la fois.",
+      "delivery_sync_recording_not_found": "Enregistrement introuvable.",
+      "delivery_sync_no_content": "Cet enregistrement n'a ni transcription ni résumé à envoyer.",
+      "delivery_sync_document_too_large": "Un document dépasse 1 Mo et ne peut pas être envoyé.",
+      "delivery_sync_timeout": "La plateforme de livraison n'a pas répondu à temps. Réessayez.",
+      "delivery_sync_connection_failed": "Impossible de se connecter à la plateforme de livraison. Réessayez.",
+      "delivery_sync_auth_failed": "La plateforme de livraison a refusé la clé API.",
+      "delivery_sync_platform_rejected": "La plateforme de livraison a rejeté la requête.",
+      "delivery_sync_platform_error": "La plateforme de livraison a renvoyé une réponse inattendue. Réessayez.",
+      "delivery_sync_document_failed": "La plateforme de livraison n'a pas pu enregistrer un ou plusieurs documents.",
+      "delivery_sync_failed": "L'envoi vers la plateforme de livraison a échoué.",
+      "oss_import_already_imported": "Ce fichier a déjà été importé.",
+      "oss_import_download_failed": "Le fichier n'a pas pu être téléchargé depuis le stockage d'objets. Réessayez.",
+      "oss_import_etag_changed": "Le fichier a changé pendant l'importation. Actualisez la liste et réessayez.",
+      "oss_import_extension_not_allowed": "Seuls les fichiers audio et vidéo peuvent être importés.",
+      "oss_import_failed": "L'importation a échoué. Consultez le journal du serveur pour plus de détails.",
+      "oss_import_in_progress": "Ce fichier est déjà en cours d’importation. Réessayez dans un instant.",
+      "oss_import_ingest_failed": "Le fichier a été téléchargé mais n'a pas pu être enregistré comme enregistrement.",
+      "oss_import_invalid_key": "Le fichier se trouve hors du dossier de réception.",
+      "oss_import_invalid_keys": "Envoyez une liste de clés d'objet à importer.",
+      "oss_import_invalid_paging": "La position de la liste doit être un nombre entier non négatif.",
+      "oss_import_not_configured": "L'importation depuis OSS n'est pas configurée sur ce serveur.",
+      "oss_import_not_found": "Le fichier n'existe plus dans le stockage d'objets.",
+      "oss_import_prefix_invalid": "Le préfixe de réception OSS n'est pas correctement configuré.",
+      "oss_import_recently_modified": "Le fichier a été modifié à l’instant et peut encore être en cours de téléversement. Réessayez dans un moment.",
+      "oss_import_too_many_keys": "Sélectionnez au maximum {{max}} fichiers à la fois.",
       "access_denied": "Accès refusé",
       "admin_required": "Accès administrateur requis",
       "already_group_member": "L'utilisateur est déjà membre de ce groupe",
@@ -5197,5 +5259,32 @@
       "connected": "Votre calendrier est connecté."
     }
   },
-  "recorderWords": "enregistreur, enregistrement, enregistre"
+  "recorderWords": "enregistreur, enregistrement, enregistre",
+  "deliverySync": {
+    "action": "Envoyer à la plateforme de livraison",
+    "title": "Envoyer à la plateforme de livraison",
+    "hint": "Envoyez la transcription et le résumé LLM au format Markdown à la plateforme de livraison pour que vos collègues puissent les consulter.",
+    "confirmHint": "La transcription et le résumé LLM des enregistrements suivants seront envoyés au format Markdown à la plateforme de livraison.",
+    "selectedCount": "{{count}} enregistrement(s) à envoyer :",
+    "send": "Envoyer",
+    "sending": "Envoi…",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "retryFailed": "Réessayer les échecs",
+    "successCount": "Envoyés : {{count}}",
+    "failedCount": "Échecs : {{count}}",
+    "failedDocs": "Documents en échec : {{kinds}}",
+    "networkError": "Erreur réseau. Vérifiez votre connexion et réessayez.",
+    "failed": "L'envoi vers la plateforme de livraison a échoué.",
+    "status": {
+      "pending": "En attente",
+      "sending": "Envoi",
+      "success": "Envoyé",
+      "failed": "Échec"
+    },
+    "kind": {
+      "transcript": "Transcription",
+      "summary": "Résumé"
+    }
+  }
 }

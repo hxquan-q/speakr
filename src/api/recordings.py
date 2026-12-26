@@ -1324,6 +1324,23 @@ def index(recording_id=None, label_name=None):
         recording_video_kbps = 2500
     recording_video_kbps = max(100, min(50000, recording_video_kbps))
 
+    # The OSS import button: admins only, and only while the feature is on
+    # (spec AC-1). A misconfigured prefix still shows the button; the dialog
+    # then shows the error the API returns (user decision 2026-12-25).
+    from src.services import oss_import as _oss_import
+    _oss_config = _oss_import.load_config() if current_user.is_authenticated else None
+    show_oss_import_button = bool(
+        current_user.is_authenticated and current_user.is_admin
+        and _oss_config.enabled)
+    # The delivery platform sync button: admins only, while the feature is on.
+    # An incomplete connection still shows the button; sending then explains
+    # the configuration problem (delivery_sync_not_configured).
+    from src.services import delivery_platform_client as _delivery_client
+    _delivery_enabled = (current_user.is_authenticated
+                         and _delivery_client.load_config().enabled)
+    show_delivery_sync_button = bool(
+        current_user.is_authenticated and current_user.is_admin and _delivery_enabled)
+
     return render_template('index.html',
                          use_asr_endpoint=USE_ASR_ENDPOINT,  # Backwards compat
                          connector_supports_diarization=connector_supports_diarization,
@@ -1347,7 +1364,9 @@ def index(recording_id=None, label_name=None):
                          remember_cookie_days=current_app.config['REMEMBER_COOKIE_DURATION'].days,
                          recording_chunk_seconds=recording_chunk_seconds,
                          recording_video_kbps=recording_video_kbps,
-                         text_model_configured=_text_model_configured())
+                         text_model_configured=_text_model_configured(),
+                         show_oss_import_button=show_oss_import_button,
+                         show_delivery_sync_button=show_delivery_sync_button)
 
 
 @recordings_bp.route('/recordings', methods=['GET'])

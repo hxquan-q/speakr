@@ -52,6 +52,7 @@ SOURCES = frozenset({
     'merge',                # a merge of recordings
     'recording_session',    # a live recording session
     'meeting_bot',          # a meeting bot's audio (src/services/meeting_bots/)
+    'oss_auto_import',      # an object imported from the OSS inbox (src/services/oss_import.py)
 })
 
 

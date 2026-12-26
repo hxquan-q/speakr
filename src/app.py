@@ -1103,6 +1103,8 @@ from src.api.events import events_bp, init_events_helpers
 from src.api.system import system_bp, init_system_helpers
 from src.api.push_notifications import push_bp
 from src.api.notifications import notifications_bp
+from src.api.oss_import import oss_import_bp
+from src.api.delivery_sync import delivery_sync_bp
 # Registers the session hook that raises a notice for every internal share
 import src.services.notice_conditions  # noqa: F401,E402
 from src.api.api_v1 import api_v1_bp, init_api_v1_helpers
@@ -1159,6 +1161,8 @@ app.register_blueprint(tags_bp)
 app.register_blueprint(folders_bp)
 app.register_blueprint(groups_bp)
 app.register_blueprint(admin_bp)
+app.register_blueprint(oss_import_bp)
+app.register_blueprint(delivery_sync_bp)
 app.register_blueprint(speakers_bp)
 app.register_blueprint(inquire_bp)
 app.register_blueprint(templates_bp)

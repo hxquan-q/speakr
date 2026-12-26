@@ -1,0 +1,148 @@
+<!-- Import from OSS dialog (composables/oss-import.js). Shows the audio and
+     video objects under the server's OSS inbox prefix, newest first, and
+     imports the ticked ones one at a time. Esc and the backdrop close it;
+     keys not sent yet stop when the page is closed. -->
+<div v-if="showOssImportModal"
+     @click.self="closeOssImport"
+     @keydown.esc.stop="closeOssImport"
+     tabindex="-1"
+     class="modal-overlay"
+     data-oss-import-modal>
+    <div class="modal-panel modal-panel--xl modal-panel--bottom-sheet">
+        <div class="modal-header">
+            <i class="fas fa-cloud-download-alt text-xl text-[var(--text-accent)]" aria-hidden="true"></i>
+            <div class="flex-1 min-w-0">
+                <h3 class="modal-title" v-text="t('ossImport.title')"></h3>
+                <div class="modal-subtitle" v-text="t('ossImport.hint')"></div>
+            </div>
+            <button type="button" @click="closeOssImport" class="modal-close" :title="t('buttons.close')" :aria-label="t('buttons.close')">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <div class="modal-body">
+            <!-- Loading -->
+            <div v-if="ossImportLoading && ossImportFiles.length === 0" class="empty" role="status">
+                <div class="spinner spinner--lg"></div>
+                <p class="empty__body" v-text="t('ossImport.loading')"></p>
+            </div>
+
+            <!-- Disabled / configuration problem -->
+            <div v-else-if="ossImportDisabled" class="empty" role="alert" data-oss-import-disabled>
+                <span class="empty__icon"><i class="fas fa-exclamation-triangle"></i></span>
+                <p class="empty__title" v-text="t('ossImport.disabledTitle')"></p>
+                <p class="empty__body" v-text="ossImportDisabledMessage"></p>
+            </div>
+
+            <!-- Load failed -->
+            <div v-else-if="ossImportError" class="empty" role="alert" data-oss-import-error>
+                <span class="empty__icon"><i class="fas fa-exclamation-triangle"></i></span>
+                <p class="empty__body" v-text="ossImportError"></p>
+                <button type="button" @click="loadOssImportFiles(false)" class="btn btn--sm btn--ghost">
+                    <i class="fas fa-sync-alt"></i><span v-text="t('ossImport.retryLoad')"></span>
+                </button>
+            </div>
+
+            <!-- Nothing to import -->
+            <div v-else-if="ossImportFiles.length === 0" class="empty" data-oss-import-empty>
+                <span class="empty__icon"><i class="fas fa-inbox"></i></span>
+                <p class="empty__title" v-text="t('ossImport.emptyTitle')"></p>
+                <p class="empty__body" v-text="t('ossImport.empty')"></p>
+                <button type="button" @click="loadOssImportFiles(false)" class="btn btn--sm btn--ghost">
+                    <i class="fas fa-sync-alt"></i><span v-text="t('ossImport.refresh')"></span>
+                </button>
+            </div>
+
+            <!-- The files -->
+            <template v-else>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <label class="flex items-center gap-2 text-sm cursor-pointer select-none"
+                           :class="{ 'opacity-50 cursor-not-allowed': ossImportBusy }">
+                        <input type="checkbox" data-oss-import-select-all
+                               :checked="ossImportAllSelected"
+                               :disabled="ossImportBusy"
+                               @change="toggleAllOssImport"
+                               class="h-4 w-4 rounded flex-shrink-0">
+                        <span v-text="t('ossImport.selectAll')"></span>
+                    </label>
+                    <div class="flex items-center gap-2">
+                        <span class="t-meta" data-oss-import-total v-text="t('ossImport.totalCount', { count: ossImportTotal })"></span>
+                        <button type="button" @click="loadOssImportFiles(false)" class="btn btn--sm btn--ghost"
+                                :disabled="ossImportLoading || ossImportBusy"
+                                :title="t('ossImport.refresh')" :aria-label="t('ossImport.refresh')">
+                            <i class="fas" :class="ossImportLoading ? 'fa-spinner fa-spin' : 'fa-sync-alt'"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <ul class="divide-y divide-[var(--border-primary)] border border-[var(--border-primary)] rounded-lg overflow-hidden" data-oss-import-list>
+                    <li v-for="file in ossImportFiles" :key="file.key"
+                        data-oss-import-row
+                        :class="['flex items-start gap-3 px-3 py-2.5', ossImportIsSelected(file.key) ? 'bg-[var(--bg-accent)]' : '']">
+                        <input type="checkbox" class="h-4 w-4 rounded flex-shrink-0 mt-0.5"
+                               :checked="ossImportIsSelected(file.key)"
+                               :disabled="!ossImportCanSelect(file) || ossImportBusy"
+                               :aria-label="file.filename"
+                               @change="toggleOssImportKey(file.key)">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span class="t-body-strong truncate" :title="file.key" v-text="file.filename"></span>
+                                <span class="pill-status" :class="ossImportRowBadgeClass(file)"
+                                      v-text="ossImportRowStatusLabel(file)"></span>
+                            </div>
+                            <div class="t-meta mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                <span v-text="ossImportFormatSize(file.size)"></span>
+                                <span v-if="file.last_modified" v-text="ossImportFormatTime(file.last_modified)"></span>
+                                <span v-if="file.date_dir" data-oss-import-date
+                                      class="inline-flex items-center gap-1"
+                                      :title="t('ossImport.dateDir', { date: file.date_dir })"
+                                      :aria-label="t('ossImport.dateDir', { date: file.date_dir })">
+                                    <i class="fas fa-calendar-day" aria-hidden="true"></i>
+                                    <span v-text="file.date_dir"></span>
+                                </span>
+                                <span v-if="file.modified_recently" data-oss-import-uploading v-text="t('ossImport.status.uploading')"></span>
+                            </div>
+                            <p v-if="ossImportRowMessage(file)" class="t-meta mt-1"
+                               :class="ossImportRowStatus(file) === 'failed' ? 'text-[var(--text-danger)]' : ''"
+                               role="status" v-text="ossImportRowMessage(file)"></p>
+                        </div>
+                        <button v-if="ossImportRowStatus(file) === 'failed'"
+                                type="button"
+                                @click="retryOssImportKey(file.key)"
+                                :disabled="ossImportBusy || file.modified_recently"
+                                class="btn btn--sm btn--ghost flex-shrink-0"
+                                :aria-label="t('ossImport.retry')" :title="t('ossImport.retry')">
+                            <i class="fas fa-redo"></i><span class="hidden sm:inline" v-text="t('ossImport.retry')"></span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div v-if="ossImportHasMore" class="mt-3 text-center">
+                    <button type="button" @click="loadMoreOssImport" class="btn btn--sm btn--ghost"
+                            :disabled="ossImportLoading || ossImportBusy">
+                        <i class="fas" :class="ossImportLoading ? 'fa-spinner fa-spin' : 'fa-chevron-down'"></i>
+                        <span v-text="t('ossImport.loadMore')"></span>
+                    </button>
+                </div>
+            </template>
+        </div>
+
+        <div v-if="!ossImportDisabled && !ossImportError" class="modal-footer modal-footer--between flex-wrap">
+            <p class="t-meta" data-oss-import-selected v-text="ossImportSelectedSummary"></p>
+            <div class="flex items-center gap-2">
+                <button v-if="ossImportHasFailed" type="button" @click="retryFailedOssImport"
+                        :disabled="ossImportBusy" class="btn btn--ghost">
+                    <i class="fas" :class="ossImportBusy ? 'fa-spinner fa-spin' : 'fa-redo'"></i>
+                    <span v-text="t('ossImport.retryFailed')"></span>
+                </button>
+                <button type="button" data-oss-import-submit
+                        @click="importSelectedOss"
+                        :disabled="ossImportBusy || ossImportSelectedCount === 0"
+                        :class="['btn btn--primary', { 'cursor-wait': ossImportBusy }]">
+                    <i class="fas" :class="ossImportBusy ? 'fa-spinner fa-spin' : 'fa-cloud-download-alt'"></i>
+                    <span v-text="ossImportBusy ? t('ossImport.importing') : t('ossImport.importSelected')"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

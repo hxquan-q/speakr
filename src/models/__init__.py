@@ -45,6 +45,7 @@ from .meeting_calendar import CalendarConnection, CalendarMeeting, CalendarSerie
 from .recording_session import RecordingSession, RECORDING_SESSION_KINDS, RECORDING_SESSION_STATUSES
 from .upload_join import UploadJoinPart
 from .client_upload import ClientUpload
+from .oss_import import OssAutoImportObject
 from .token_usage import TokenUsage
 from .transcription_usage import TranscriptionUsage
 from .webhook import (
@@ -104,6 +105,7 @@ __all__ = [
     'RecordingSession',
     'UploadJoinPart',
     'ClientUpload',
+    'OssAutoImportObject',
     'RECORDING_SESSION_KINDS',
     'RECORDING_SESSION_STATUSES',
     'TokenUsage',

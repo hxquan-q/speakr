@@ -1,0 +1,288 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "oss-auto-import",
+  "reviewed_at": "2026-12-25T22:33:00+08:00",
+  "mode": "delegate",
+  "review_base": "77a018d2604ebea26b7de6c4f6c983b2fe1c2acd",
+  "scope_source": "git+fixes+notes",
+  "summary": {
+    "total_files": 37,
+    "reviewed_files": 34,
+    "skipped_files": 3,
+    "coverage_rate": 0.9189,
+    "note": "CP3 修复后复审 R1（委托模式，全新上下文，不跑 ocr 原生；本机模型会话）。review_base 取 06-review-fixes.md 唯一正本 77a018d2604ebea26b7de6c4f6c983b2fe1c2acd（与 HEAD 相同）。候选并集 = fixes.md 涉及文件 ∪ T01-notes CP3 Round 2 本轮修改文件 ∪ git diff --name-only --no-renames 77a018d（21）∪ git ls-files --others --exclude-standard（14 个代码/测试文件，排除 .venv/、docs/devflow/、static/vendor/、static/css/tailwind.css）；另将 fixes.md F3 的两份 docs（oss-auto-import/STATE.md、research/similar-projects.md）列入 skipped；其余 docs/devflow 流程产物（05-tests.md、06-review-fixes.md、06-review-*.json、00-03、04-impl notes、05-evidence png、QUEUE.md）按派单范围排除，非代码审查对象。逐条核对 fixes.md（读当前内容 + git diff）：\n- F1（high，behavior/both）已修干净：src/services/recording_deletion.py:149-163 抽出 clear_recording_links（置空 OssAutoImportObject.recording_id + 删除该录音全部 RecordingExternalRef，synchronize_session=False），delete_recording_completely:103 在原位置调用（语义与原两段一致），src/services/job_actions.py:360-362 在 db.session.delete(recording):365 之前、同一 session 事务调用；同一函数末尾 audit(371-372) 与 commit(373) 顺序未变。核查其它删 Recording 路径：upload_cancel.py:249-252（未入管线、无 job、无外部引用）与 recording_sessions.py:1116-1118（placeholder 未填、无 ref）不是旁路；job_actions.clear 不删录音；admin 删账号 / api_v1 / web 删录音全部走 delete_recording_completely。\n- F2（high，defense/implementer）已修干净：src/services/oss_import.py:300 为 `response, status = result`，isinstance 回落分支已删；已核对 ingest_uploaded_recording 经 ingest() 的所有返回点均为 (response, status) 元组（recording_ingestion.py:1394-2053 各 return 均为元组或返回元组的 helper：handle_duplicate_replay:413-461、handle_unique_conflict:1216-1232、build_ingestion_response:1235-1243、_ingest_join_part recordings.py:2355-2390、storage_quota.response:49-53、check_extracted_audio_size:1008-1017）；tests 目录无对 ingest_uploaded_recording 返回单对象的 mock。\n- F5（medium，behavior/implementer）已修干净：src/services/oss_import.py 5 处日志（240/298/303/322/362）与 src/services/oss_import_ledger.py:134 均只记 type(exc).__name__ 或稳定 error_code，全文无 exc_info；src/api/oss_import.py:121-133 _logged_failure 改为 rollback + error_reference() + 只记异常类名/方法/路径 + api_error('unexpected_error_ref', ref=ref) + error_id + 500，响应形状与 route_errors.internal_error 契约一致（8 语言 unexpected_error_ref 键齐全，test_unexpected_exception_becomes_500_without_exception_text 通过），未改共享 route_errors.py；上游 list_files:47 / import_files:87 调用点响应契约未破坏。\n- F7（medium，behavior/both）已修干净：templates/components/phone/list-sheets.html:43-50 在 menu sheet 的 current_user.is_authenticated 块内、admin/group 入口之后新增 data-phone-oss-import 入口（data-phone-menu-item=\"oss-import\"，@click=\"closePhoneSheet(); openOssImport()\"，:aria-label/:title 绑 nav.ossImport，图标 fa-cloud-download-alt），Jinja 门控与 header-controls.html:41 相同；openOssImport/closePhoneSheet 均已展开进根实例（static/js/app.modular.js:5651 phoneLayoutComposable、:5653 ossImportComposable；phone-layout.js:41,146 导出 closePhoneSheet），list-sheets.html 仅由 templates/components/sidebar.html:174 在 isMobile 下引入、sidebar 仅 templates/index.html:131 引入，show_oss_import_button 仅由 recordings.py::index（/、/recordings/<id>、/label/<name>，recordings.py:1216-1220）传入，其他页（account/admin/group 经 page-header.html，inquire.html）不传该变量。\n- F8（low，behavior/implementer）已修干净：static/js/modules/composables/oss-import.js:298-303 runImport 在 await loadOssImportFiles(false) 后若 showOssImportModal.value 仍为真则 nextTick 聚焦 [data-oss-import-modal]（nextTick 已在第 35 行从 Vue 解构；原 openOssImport:328 聚焦逻辑保留；弹窗已关闭时不聚焦）。三个调用方 importSelectedOss/retryOssImportKey/retryFailedOssImport（306-321）均经 runImport。\n- F9（low，test_double/tester）已增强：tests/test_oss_import_takeover.py 用独立引擎 NullPool 连接真实提交 attempts+1 抢占（_take_over_on_its_own_connection），断言录音数不变、暂存清理、外部引用 0、台账仍 importing/attempts=2、新持有者拒绝二请求；原同事务用例保留。\n- F4：按用户 2026-12-25 20:35 裁定代码不改，src/api/recordings.py 的 show_oss_import_button（1332-1334）未再收紧（仍仅 enabled，无 config_error 条件），测试已反转；符合裁定。\n- F3：文档脱敏由队长直接核对，本轴按 fixes.md 豁免（skipped）。\n约束与安全核对：改动文件行数均 ≤500（job_actions.py 482、recording_deletion.py 196、oss_import.py 413、api/oss_import.py 133、oss-import.js 381、list-sheets.html 169）；8 个 locale 的 ossImport/nav.ossImport 键集合与 en 一致且非空；候选代码文本扫描无凭据/真实端点/环境字样；无新增可选接口回落/不可达分支。\n结论：本轮零新发现（findings 为空）；原圈定 F1/F2/F5/F7/F8 均修干净，F9/F4/F6 按 fixes.md 落实；无新增 critical/high/medium/low。测试证据引用 05-tests.md cp3_verify 节（118 passed、回归 287+139 passed、旧库升级四步、浏览器 r2 证据），本轮复审未复跑 pytest。观察（不记 finding）：(a) job_actions.delete 未像 delete_recording_completely 那样把 SpeakerVoiceSample.recording_id 置空，但 failed 的新上传转写 job 实际不会产生 voice sample，属既有 job_actions 行为且非本次回归；(b) recording_ingestion.py:2052 的 loggable_error+exc_info 为既有上传管线日志，OSS 下载在 ingest 之前、不在该路径抛 boto 异常。建议不做 full 复验：本轮改动局限，调用方与相邻逻辑已逐项查过。"
+  },
+  "defense_audit": {
+    "status": "present",
+    "entries": [
+      {
+        "path": "templates/components/phone/list-sheets.html",
+        "line": 46,
+        "kind": "optional_assertion",
+        "evidence": "Jinja `show_oss_import_button is defined` guard: the partial is included by templates/components/sidebar.html:174 (only from templates/index.html:131), and the same guard already exists in templates/components/header-controls.html:41 (included by page-header.html for account/admin/group pages and by inquire.html, which pass no flag). In Jinja the undefined variable is falsy anyway, so the check is an explicit existence guard for real production include sites (not a test-only fallback).",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "static/js/modules/composables/oss-import.js",
+        "line": 301,
+        "kind": "optional_assertion",
+        "evidence": "`document.querySelector('[data-oss-import-modal]')?.focus()` runs in nextTick after loadOssImportFiles with showOssImportModal still true; the overlay is rendered by templates/components/oss-import-modal.html:10 in that tick. Same optional-chain DOM timing pattern as openOssImport at line 328 (initial review) and not a capability check; browser check r2 (r2-pc-esc-after-import.png) confirms focus lands on the overlay.",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      }
+    ]
+  },
+  "fix_impact": {
+    "status": "ok",
+    "items": [
+      {
+        "path": "src/services/recording_deletion.py",
+        "symbol": "clear_recording_links (149-163) / delete_recording_completely (103)",
+        "checked": "Callers of clear_recording_links: delete_recording_completely:103 and src/services/job_actions.py:362 only (grep src/). Adjacent logic: SpeakerVoiceSample null-out (98), forget_recording_sessions (105), snippets/jobs delete (117-118), audit + db.session.delete + commit (124-130). Semantics are the two statements moved verbatim from delete_recording_completely (Round 1 F1); placement before db.session.delete(recording) unchanged. ExternalRef consumers: webhook_dispatch.py:728-730 excludes recording.deleted, api_v1 list/delete operate on the deleted recording, external_refs.py lists by recording_id; nothing depends on refs surviving deletion. F6 regressions (external_refs, webhooks_include_shared, recording_deletion) passed in 05-tests R2-2.",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_actions.py",
+        "symbol": "delete (340-375), clear_recording_links call at 362",
+        "checked": "Import merged into `from src.services.recording_deletion import (clear_recording_links, delete_attachment_files, forget_recording_sessions)`; called before db.session.delete(recording):365 in the same session transaction; function tail order unchanged (admin audit 371-372, db.session.commit():373, Outcome recording_deleted:366). Callers: recordings.py delete_job:3298 cancel_or_delete -> delete; admin.py admin_job_delete:1260 cancel_or_delete; admin_jobs_bulk:1284 bulk -> delete; tests/test_job_actions_owner.py invariants (job deletion owner) still hold (file still 482 lines). Other branches of delete: else db.session.delete(job) (367-370) do not touch the recording (no links to clear). Other recording-delete paths checked: upload_cancel.py:249-252 and recording_sessions.py:1116-1118 delete placeholder/unannounced recordings with no ledger/external-ref; job_actions.clear does not delete recordings. Ledger row kept with status imported and recording_id NULL (test_oss_import_job_delete asserts) - exclusion direction correct (object stays 'imported', not re-listed).",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/oss_import.py",
+        "symbol": "_ingest (271-307), `response, status = result` at 300",
+        "checked": "All return paths of ingest() / ingest_uploaded_recording are (response, status) tuples: recording_ingestion.py returns at 1394-2053, helper returns handle_duplicate_replay:413-461, handle_unique_conflict:1216-1232, build_ingestion_response:1235-1243, _ingest_join_part recordings.py:2355-2390, storage_quota.response:49-53, check_extracted_audio_size:1008-1017; no test mocks ingest_uploaded_recording with a non-tuple. Callers of _ingest: only _run_import:332; return contract unchanged (error_code or None, recording_id).",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/oss_import.py",
+        "symbol": "logging in _read_head(240), _ingest(298,303), _run_import(322), import_one(362); ledger renewal warning oss_import_ledger.py:134",
+        "checked": "Grep for exc_info/raw exception text in oss_import.py, oss_import_ledger.py, api/oss_import.py: none; only type(exc).__name__ and stable codes (payload.get('code')). No bucket/key/endpoint/credential in log lines. Callers of these functions unchanged (import_keys -> import_one -> _import_one -> _run_import -> _ingest); return values unchanged.",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/api/oss_import.py",
+        "symbol": "_logged_failure (121-133), callers list_files:47 and import_files:87",
+        "checked": "Response contract matches route_errors.internal_error: status 500, jsonify({'error': translated, 'code': 'unexpected_error_ref', 'error_id': ref}); api_error(code, ref=ref) exists in all 8 locales (verified). db.session.rollback() before returning; shared src/utils/route_errors.py untouched (test_route_errors unaffected). Request path/method and exception class only in log; no credential/endpoint. test_unexpected_exception_becomes_500_without_exception_text asserts 500 + code + error_id + no exception text for both routes; cp3_verify R2-3 lists it PASSED.",
+        "verdict": "ok"
+      },
+      {
+        "path": "templates/components/phone/list-sheets.html",
+        "symbol": "phone menu entry (43-50)",
+        "checked": "Include chain: index.html:131 -> components/sidebar.html:174 (inside <template v-if=\"isMobile\">) -> phone/list-sheets.html; only index() renders index.html (recordings.py:1336) and passes show_oss_import_button for the three index routes (1216-1220). Sidebar isn't included by other pages. Handlers exist on the root Vue instance: closePhoneSheet from phoneLayoutComposable (app.modular.js:5651, phone-layout.js:41,146), openOssImport from ossImportComposable (app.modular.js:5653, oss-import.js:363, spread at 5653). Gate equals header-controls.html:41; aria-label/title/text use nav.ossImport (8 locales present). Tests test_oss_import_routes.py:363-394 cover admin+enabled, feature off, non-admin, three routes; cp3_verify browser 375 (r2-phone-menu.png) confirms visible/clickable, modal opens, no overflow; normal user and feature-off menus lack the entry.",
+        "verdict": "ok"
+      },
+      {
+        "path": "static/js/modules/composables/oss-import.js",
+        "symbol": "runImport (284-305), refocus at 300-302",
+        "checked": "nextTick destructured from Vue at line 35; callers importSelectedOss:306, retryOssImportKey:311, retryFailedOssImport:315 all await runImport; loadOssImportFiles(false) early-returns when a load is already running (line 193) and the refocus still executes; when the user closed the dialog during import showOssImportModal.value is false so no focus is stolen (no hidden/aria issue). Element data-oss-import-modal exists in templates/components/oss-import-modal.html:10 when modal true. Browser r2 evidence: focus on overlay and Esc closes after import, failed import, and row retry (r2-pc-esc-after-import.png).",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/api/recordings.py",
+        "symbol": "index() show_oss_import_button (1330-1334, 1360)",
+        "checked": "F4 not changed (user 2026-12-25 20:35 decision): flag = authenticated and is_admin and _oss_config.enabled; _oss_config is None only when not authenticated and short-circuited by `and`; only index() passes the flag; other render sites of header-controls (page-header, inquire) and list-sheets (index only) do not. Tests: 7 button tests + 4 phone menu tests PASS per cp3_verify.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_oss_import_takeover.py",
+        "symbol": "_take_over_on_its_own_connection / test_placeholder_taken_over_by_separate_connection_in_prepare_rolls_back",
+        "checked": "New test uses separate engine (NullPool) and commits a real takeover (attempts+1, status importing) inside the second Placeholder.renew call, then asserts oss_import_in_progress, recording count unchanged, temp dirs/staging clean, no oss-import ref, ledger still importing attempts=2, second request refused, and previous same-transaction test in test_oss_import_concurrency.py:309 kept. Matches AC-6; PASS per cp3_verify R2-3.",
+        "verdict": "ok"
+      }
+    ]
+  },
+  "file_verdicts": [
+    {
+      "path": "config/env.example",
+      "status": "reviewed",
+      "reason": "unchanged since initial review; 20 comment/Default lines for OSS_AUTO_IMPORT_*; config/i18n excluded from line rules"
+    },
+    {
+      "path": "docs/devflow/bailian-funasr/STATE.md",
+      "status": "skipped",
+      "reason": "F3 doc redaction by captain (fixes.md: internal_doc, exempted from ③④); non-code process doc"
+    },
+    {
+      "path": "src/api/recordings.py",
+      "status": "reviewed",
+      "reason": "F4 not changed per user ruling; diff unchanged from Round 1"
+    },
+    {
+      "path": "src/app.py",
+      "status": "reviewed",
+      "reason": "unchanged: blueprint import + registration only"
+    },
+    {
+      "path": "src/models/__init__.py",
+      "status": "reviewed",
+      "reason": "unchanged: OssAutoImportObject import/export"
+    },
+    {
+      "path": "src/services/job_actions.py",
+      "status": "reviewed",
+      "reason": "F1 fix read in full around delete()"
+    },
+    {
+      "path": "src/services/recording_create.py",
+      "status": "reviewed",
+      "reason": "unchanged: SOURCES += oss_auto_import"
+    },
+    {
+      "path": "src/services/recording_deletion.py",
+      "status": "reviewed",
+      "reason": "F1 helper + call site read in full"
+    },
+    {
+      "path": "src/services/recording_source.py",
+      "status": "reviewed",
+      "reason": "unchanged since Round 1; diff read"
+    },
+    {
+      "path": "static/js/app.modular.js",
+      "status": "reviewed",
+      "reason": "unchanged: +10 wiring lines; spread order checked"
+    },
+    {
+      "path": "static/locales/de.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "static/locales/en.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "static/locales/es.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "static/locales/fr.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "static/locales/lv.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "static/locales/pt-BR.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "static/locales/ru.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "static/locales/zh.json",
+      "status": "reviewed",
+      "reason": "key parity and non-empty checked this round"
+    },
+    {
+      "path": "templates/components/header-controls.html",
+      "status": "reviewed",
+      "reason": "unchanged: gate + button read"
+    },
+    {
+      "path": "templates/components/phone/list-sheets.html",
+      "status": "reviewed",
+      "reason": "F7 phone menu entry read in full"
+    },
+    {
+      "path": "templates/index.html",
+      "status": "reviewed",
+      "reason": "unchanged: modal include"
+    },
+    {
+      "path": "src/api/oss_import.py",
+      "status": "reviewed",
+      "reason": "F5 _logged_failure read in full"
+    },
+    {
+      "path": "src/models/oss_import.py",
+      "status": "reviewed",
+      "reason": "unchanged: model read"
+    },
+    {
+      "path": "src/services/oss_import.py",
+      "status": "reviewed",
+      "reason": "F2/F5 read in full"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "unchanged: placeholder/claim/logging read"
+    },
+    {
+      "path": "static/js/modules/composables/oss-import.js",
+      "status": "reviewed",
+      "reason": "F8 runImport refocus read"
+    },
+    {
+      "path": "templates/components/oss-import-modal.html",
+      "status": "reviewed",
+      "reason": "unchanged: overlay data-oss-import-modal read"
+    },
+    {
+      "path": "tests/oss_import_support.py",
+      "status": "reviewed",
+      "reason": "test fixture read"
+    },
+    {
+      "path": "tests/test_oss_import_concurrency.py",
+      "status": "reviewed",
+      "reason": "unchanged this round; read relevant tests"
+    },
+    {
+      "path": "tests/test_oss_import_dates.py",
+      "status": "reviewed",
+      "reason": "unchanged this round; read in full"
+    },
+    {
+      "path": "tests/test_oss_import_job_delete.py",
+      "status": "reviewed",
+      "reason": "F1 regression test read in full"
+    },
+    {
+      "path": "tests/test_oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "F1/F6 tests read"
+    },
+    {
+      "path": "tests/test_oss_import_routes.py",
+      "status": "reviewed",
+      "reason": "F4/F5/F7 tests read"
+    },
+    {
+      "path": "tests/test_oss_import_service.py",
+      "status": "reviewed",
+      "reason": "unchanged since initial review; mock scan confirms no ingest mock; test names reviewed"
+    },
+    {
+      "path": "tests/test_oss_import_takeover.py",
+      "status": "reviewed",
+      "reason": "F9 new test read in full"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/STATE.md",
+      "status": "skipped",
+      "reason": "F3 doc redaction by captain (fixes.md: internal_doc, exempted from ③④); non-code process doc"
+    },
+    {
+      "path": "docs/devflow/oss-auto-import/research/similar-projects.md",
+      "status": "skipped",
+      "reason": "F3 doc redaction by captain (fixes.md: internal_doc, exempted from ③④); non-code research doc"
+    }
+  ],
+  "findings": []
+}

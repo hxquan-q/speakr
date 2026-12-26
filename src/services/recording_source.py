@@ -15,6 +15,8 @@ Adapters
 --------
 * :class:`FileStorageSource` - wraps a Werkzeug ``FileStorage`` (HTTP upload).
 * :class:`PathSource` - wraps a path on disk (auto-process monitor).
+* :class:`ObjectStorageSource` - an object in an S3-compatible bucket,
+  downloaded to a temporary directory on first read (the OSS inbox import).
 
 Both stage the bytes and compute their SHA-256 in one pass
 (:meth:`RecordingSource.save_and_hash`).
@@ -26,6 +28,7 @@ The protocol is structural, so callers may pass either an adapter or a raw
 import hashlib
 import os
 import shutil
+import tempfile
 from typing import Protocol
 
 from werkzeug.datastructures import FileStorage
@@ -162,6 +165,106 @@ class PathSource:
             pass
 
 
+class ObjectStorageSource:
+    """Adapter around an object in an S3-compatible bucket (the OSS inbox).
+
+    The object is downloaded into its own temporary directory the first time
+    its bytes are read, so building the adapter costs nothing when the
+    import is refused before staging.  :meth:`stage` downloads it up front
+    (the import calls it, then checks the object's ETag is unchanged);
+    :meth:`close` removes the temporary directory and is safe to call more
+    than once.  The source object in the bucket is never modified.
+    """
+
+    def __init__(self, client, bucket, key, progress_callback=None):
+        self._client = client
+        self._bucket = bucket
+        self._key = key
+        # Called by the S3 client as transfer progress is reported; the OSS
+        # import renews its ledger placeholder there so a long download is
+        # not taken over by another request.
+        self._progress_callback = progress_callback
+        self._dir = None
+        self._path = None
+        self._handle = None
+        self.staged = False
+
+    @property
+    def filename(self) -> str:
+        return os.path.basename(self._key)
+
+    def _download(self):
+        if self._progress_callback is None:
+            self._client.download_file(self._bucket, self._key, self._path)
+        else:
+            self._client.download_file(self._bucket, self._key, self._path,
+                                       Callback=self._progress_callback)
+
+    def stage(self):
+        """Download the object to a temporary file (idempotent)."""
+        if self.staged:
+            return self._path
+        self._dir = tempfile.mkdtemp(prefix='speakr_oss_import_')
+        self._path = os.path.join(self._dir, 'object.bin')
+        try:
+            self._download()
+        except BaseException:
+            self.close()
+            raise
+        self.staged = True
+        return self._path
+
+    def local_path(self) -> str:
+        """The staged copy on disk (downloading it first when needed)."""
+        return self.stage()
+
+    def _open(self):
+        self.stage()
+        if self._handle is None or self._handle.closed:
+            self._handle = open(self._path, 'rb')
+        return self._handle
+
+    def seek(self, offset, whence=0):
+        return self._open().seek(offset, whence)
+
+    def tell(self):
+        return self._open().tell()
+
+    def save(self, destination):
+        self.stage()
+        shutil.copyfile(self._path, destination)
+
+    def save_and_hash(self, destination):
+        from src.utils.file_hash import HASH_CHUNK_BYTES
+
+        self.stage()
+        digest = hashlib.sha256()
+        with open(self._path, 'rb') as source, open(destination, 'wb') as target:
+            while True:
+                chunk = source.read(HASH_CHUNK_BYTES)
+                if not chunk:
+                    break
+                digest.update(chunk)
+                target.write(chunk)
+        return digest.hexdigest()
+
+    def close(self):
+        if self._handle is not None and not self._handle.closed:
+            self._handle.close()
+        self._handle = None
+        if self._dir is not None:
+            shutil.rmtree(self._dir, ignore_errors=True)
+            self._dir = None
+        self._path = None
+        self.staged = False
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
 _SOURCE_ATTRS = ('filename', 'seek', 'tell', 'save')
 
 
@@ -184,7 +287,7 @@ def coerce_source(uploaded_file=None, source=None):
     candidate = source if source is not None else uploaded_file
     if candidate is None:
         return None
-    if isinstance(candidate, (FileStorageSource, PathSource)):
+    if isinstance(candidate, (FileStorageSource, PathSource, ObjectStorageSource)):
         return candidate
     if _has_source_contract(candidate):
         # A raw FileStorage (or any duck-typed source) is wrapped so every

@@ -2926,6 +2926,7 @@
     "newRecording": "New recording",
     "backToRecordings": "Recordings",
     "notifications": "Notifications",
+    "ossImport": "Import from OSS",
     "recording": "Recording",
     "settings": "Settings",
     "signOut": "Sign out",
@@ -2968,6 +2969,38 @@
     "transcriptionBudgetReached": "Your monthly transcription budget is used up. New recordings are not transcribed until the start of next month. Ask your administrator for more.",
     "recordingShared": "{{name}} shared \"{{title}}\" with you.",
     "recordingsShared": "{{name}} shared {{count}} recordings with you."
+  },
+  "ossImport": {
+    "title": "Import from OSS",
+    "hint": "Files in the OSS inbox are imported one by one into Speakr. Files that have not started when the page closes will not be imported.",
+    "loading": "Loading files…",
+    "loadFailed": "The files could not be loaded.",
+    "networkError": "Network error. Check your connection and try again.",
+    "empty": "There are no audio or video files in the OSS inbox.",
+    "emptyTitle": "Nothing to import",
+    "disabledTitle": "Import from OSS is not available",
+    "disabled": "Import from OSS is not enabled on this server.",
+    "retryLoad": "Try again",
+    "refresh": "Refresh",
+    "selectAll": "Select all",
+    "totalCount": "{{count}} file(s) in the inbox",
+    "nothingSelected": "Nothing selected",
+    "selectedSummary": "Import {{count}} file(s), {{size}} in total",
+    "importSelected": "Import selected",
+    "importing": "Importing…",
+    "retry": "Retry",
+    "retryFailed": "Retry failed",
+    "loadMore": "Load more",
+    "failed": "The import failed.",
+    "status": {
+      "new": "New",
+      "failed": "Failed",
+      "importing": "Importing",
+      "in_progress": "Importing",
+      "imported": "Imported",
+      "uploading": "May still be uploading"
+    },
+    "dateDir": "Date folder: {{date}}"
   },
   "preferences": {
     "keyboard": "Keyboard",
@@ -3999,6 +4032,35 @@
       "transcriptionWarning": "{{percent}} of your monthly transcription budget used."
     },
     "apiError": {
+      "delivery_sync_disabled": "Sending to the delivery platform is disabled on this server.",
+      "delivery_sync_not_configured": "The delivery platform connection is not configured on this server.",
+      "delivery_sync_invalid_ids": "Send a non-empty list of recording ids.",
+      "delivery_sync_too_many_ids": "Select at most {{max}} recordings at once.",
+      "delivery_sync_recording_not_found": "Recording not found.",
+      "delivery_sync_no_content": "This recording has no transcript or summary to send.",
+      "delivery_sync_document_too_large": "A document is larger than 1 MB and cannot be sent.",
+      "delivery_sync_timeout": "The delivery platform did not respond in time. Try again.",
+      "delivery_sync_connection_failed": "Could not connect to the delivery platform. Try again.",
+      "delivery_sync_auth_failed": "The delivery platform rejected the API key.",
+      "delivery_sync_platform_rejected": "The delivery platform rejected the request.",
+      "delivery_sync_platform_error": "The delivery platform returned an unexpected response. Try again.",
+      "delivery_sync_document_failed": "The delivery platform could not save one or more documents.",
+      "delivery_sync_failed": "Sending to the delivery platform failed.",
+      "oss_import_already_imported": "This file has already been imported.",
+      "oss_import_download_failed": "The file could not be downloaded from object storage. Try again.",
+      "oss_import_etag_changed": "The file changed while it was being imported. Refresh the list and try again.",
+      "oss_import_extension_not_allowed": "Only audio and video files can be imported.",
+      "oss_import_failed": "The import failed. Check the server log for details.",
+      "oss_import_in_progress": "This file is already being imported. Try again in a moment.",
+      "oss_import_ingest_failed": "The file was downloaded but could not be stored as a recording.",
+      "oss_import_invalid_key": "The file is outside the inbox folder.",
+      "oss_import_invalid_keys": "Send a list of object keys to import.",
+      "oss_import_invalid_paging": "The list position must be a non-negative whole number.",
+      "oss_import_not_configured": "Import from OSS is not configured on this server.",
+      "oss_import_not_found": "The file no longer exists in object storage.",
+      "oss_import_prefix_invalid": "The OSS inbox prefix is not configured correctly.",
+      "oss_import_recently_modified": "The file was modified moments ago and may still be uploading. Try again shortly.",
+      "oss_import_too_many_keys": "Select at most {{max}} files at once.",
       "access_denied": "Access denied",
       "admin_required": "Admin access required",
       "already_group_member": "User is already a member of this group",
@@ -5197,5 +5259,32 @@
       "connected": "Your calendar is connected."
     }
   },
-  "recorderWords": "recorder, recording, notetaker, note taker, note-taker"
+  "recorderWords": "recorder, recording, notetaker, note taker, note-taker",
+  "deliverySync": {
+    "action": "Send to delivery platform",
+    "title": "Send to delivery platform",
+    "hint": "Send the transcript text and LLM summary as Markdown files to the delivery platform for colleagues to view.",
+    "confirmHint": "The transcript text and LLM summary of the following recordings will be sent as Markdown files to the delivery platform.",
+    "selectedCount": "{{count}} recording(s) to send:",
+    "send": "Send",
+    "sending": "Sending…",
+    "cancel": "Cancel",
+    "close": "Close",
+    "retryFailed": "Retry failed",
+    "successCount": "Sent: {{count}}",
+    "failedCount": "Failed: {{count}}",
+    "failedDocs": "Failed documents: {{kinds}}",
+    "networkError": "Network error. Check your connection and try again.",
+    "failed": "Sending to the delivery platform failed.",
+    "status": {
+      "pending": "Waiting",
+      "sending": "Sending",
+      "success": "Sent",
+      "failed": "Failed"
+    },
+    "kind": {
+      "transcript": "Transcript",
+      "summary": "Summary"
+    }
+  }
 }
