@@ -23,8 +23,7 @@ const TRANSLATIONS = {
     'deliverySync.successCount': 'Sent: {{count}}',
     'deliverySync.failedCount': 'Failed: {{count}}',
     'deliverySync.retryFailed': 'Retry failed',
-    'server.apiError.delivery_sync_platform_error': 'Platform error message',
-    'server.apiError.delivery_sync_auth_failed': 'Auth failed message',
+    'server.apiError.delivery_sync_recording_not_found': 'Recording not found message',
     'server.apiError.delivery_sync_document_failed': 'Document failed message',
     'server.apiError.delivery_sync_disabled': 'Disabled message',
     'server.apiError.delivery_sync_no_content': 'No content message',
@@ -158,20 +157,20 @@ describe('useDeliverySync', () => {
         mockFetch((call) => {
             const id = call.body.recording_ids[0];
             if (id === 1) {
-                return reply(200, failedBody(1, 'delivery_sync_platform_error',
+                return reply(200, failedBody(1, 'delivery_sync_no_content',
                     { error: '服务端自定义错误' }));
             }
             if (id === 2) return reply(200, savedBody(2));
-            return reply(200, failedBody(3, 'delivery_sync_auth_failed'));
+            return reply(200, failedBody(3, 'delivery_sync_recording_not_found'));
         });
         sync.openDeliverySyncModal([{ id: 1 }, { id: 2 }, { id: 3 }]);
         await sync.confirmDeliverySync();
         expect(sync.deliverySyncItems.value.map(i => i.status))
             .toEqual(['failed', 'success', 'failed']);
         expect(sync.deliverySyncItems.value.map(i => i.message))
-            .toEqual(['服务端自定义错误', '', 'Auth failed message']);
+            .toEqual(['服务端自定义错误', '', 'Recording not found message']);
         expect(sync.deliverySyncItems.value.map(i => i.code))
-            .toEqual(['delivery_sync_platform_error', '', 'delivery_sync_auth_failed']);
+            .toEqual(['delivery_sync_no_content', '', 'delivery_sync_recording_not_found']);
         expect(sync.deliverySyncSuccessCount.value).toBe(1);
         expect(sync.deliverySyncFailedCount.value).toBe(2);
         expect(sync.deliverySyncHasFailed.value).toBe(true);
@@ -196,7 +195,7 @@ describe('useDeliverySync', () => {
                         { kind: 'summary', status: 'failed' }],
                 }));
             }
-            return reply(200, failedBody(3, 'delivery_sync_platform_error', {
+            return reply(200, failedBody(3, 'delivery_sync_no_content', {
                 documents: [{ kind: 'summary', status: 'failed' }] }));
         });
         sync.openDeliverySyncModal([{ id: 1 }, { id: 2 }, { id: 3 }]);
@@ -210,7 +209,7 @@ describe('useDeliverySync', () => {
         expect(sync.deliverySyncItemMessage(second))
             .toBe('Document failed message Failed documents: Transcript, Summary');
         expect(third.failedKinds).toEqual([]);
-        expect(sync.deliverySyncItemMessage(third)).toBe('Platform error message');
+        expect(sync.deliverySyncItemMessage(third)).toBe('No content message');
         expect(sync.deliverySyncItemMessage({ status: 'success' })).toBe('');
     });
 
@@ -266,10 +265,10 @@ describe('useDeliverySync', () => {
         const calls = mockFetch((call) => {
             const id = call.body.recording_ids[0];
             if (id === 2 && calls.length <= 3) {
-                return reply(200, failedBody(2, 'delivery_sync_platform_error'));
+                return reply(200, failedBody(2, 'delivery_sync_document_failed'));
             }
             if (id === 3 && calls.length <= 3) {
-                return reply(200, failedBody(3, 'delivery_sync_auth_failed'));
+                return reply(200, failedBody(3, 'delivery_sync_no_content'));
             }
             return reply(200, savedBody(id));
         });

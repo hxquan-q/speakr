@@ -22,9 +22,7 @@ BASE = 'https://speakr.example.test'
 @pytest.fixture
 def docs_env(monkeypatch):
     monkeypatch.setenv('APP_BASE_URL', BASE)
-    for name in ('DELIVERY_PLATFORM_ENABLED', 'DELIVERY_PLATFORM_BASE_URL',
-                 'DELIVERY_PLATFORM_API_KEY', 'DELIVERY_PLATFORM_TIMEOUT_SECONDS'):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv('DELIVERY_PLATFORM_ENABLED', raising=False)
     return monkeypatch
 
 
@@ -401,30 +399,18 @@ def test_single_document_when_only_one_exists(ds_world, docs_env):
     assert '只有摘要' in payload['documents'][0]['content_md']
 
 
-def test_document_over_one_mib_counts_utf8_bytes(ds_world, docs_env):
-    # 350,000 CJK characters are ~1,050,000 UTF-8 bytes (over 1 MiB) although
-    # the character count is under 1,048,576.
+def test_document_over_one_mib_is_accepted_at_payload_stage(ds_world, docs_env):
+    # The 1 MiB limit is enforced per document at the write step; building the
+    # payload must keep the full content so the oversized document fails
+    # without truncating anything.
     big = stub_recording(transcription='中' * 350000, summary=None)
     payload, error = build_payload(big)
-    assert payload is None
-    assert error == 'delivery_sync_document_too_large'
-    # A document just over the real byte limit.
-    ascii_big = stub_recording(transcription='x' * (docs.MAX_DOCUMENT_BYTES + 100), summary=None)
-    assert build_payload(ascii_big) == (None, 'delivery_sync_document_too_large')
-    # Only the summary exceeding fails the whole recording.
-    small_tx = stub_recording(summary='中' * 350000)
-    assert build_payload(small_tx) == (None, 'delivery_sync_document_too_large')
-
-
-def test_size_limit_boundary_with_small_limit(ds_world, docs_env, monkeypatch):
-    sample, _ = build_payload(stub_recording(transcription='abc', summary=None))
-    size = len(sample['documents'][0]['content_md'].encode('utf-8'))
-    monkeypatch.setattr(docs, 'MAX_DOCUMENT_BYTES', size)
-    ok_payload, error = build_payload(stub_recording(transcription='abc', summary=None))
-    assert error is None and ok_payload is not None
-    monkeypatch.setattr(docs, 'MAX_DOCUMENT_BYTES', size - 1)
-    too_payload, error = build_payload(stub_recording(transcription='abc', summary=None))
-    assert too_payload is None and error == 'delivery_sync_document_too_large'
+    assert error is None
+    content = payload['documents'][0]['content_md']
+    assert len(content.encode('utf-8')) > 1_048_576
+    ascii_big = stub_recording(transcription='x' * (1_048_576 + 100), summary=None)
+    payload, error = build_payload(ascii_big)
+    assert error is None and len(payload['documents']) == 1
 
 
 # ---- Error / placeholder text is never sent as content (T01 supplement) ----

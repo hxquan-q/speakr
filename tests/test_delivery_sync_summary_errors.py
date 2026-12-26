@@ -4,15 +4,13 @@ When summarization fails, ``job_queue`` stores ``format_error_for_storage(...)``
 in ``recording.summary``.  That ``ERROR_JSON:`` text must never be sent as the
 summary document: a normal transcript is still sent, and when both documents
 are error text the recording fails with ``delivery_sync_no_content`` without
-calling the platform.
+writing anything to storage.
 """
 
 from src.services.delivery_sync import sync_recordings
 from src.services.delivery_sync_documents import build_payload
 from src.utils.error_formatting import format_error_for_storage
-from tests.delivery_sync_support import (
-    ds_world, fake_platform, set_platform_env, stub_recording,
-)
+from tests.delivery_sync_support import docs_backend, ds_world, stub_recording
 
 
 def _summary_error_text():
@@ -34,19 +32,17 @@ def test_summary_error_json_excluded_while_transcript_is_sent(ds_world, monkeypa
         assert payload['documents'][0]['filename'].endswith('_原文.md')
 
 
-def test_both_error_json_returns_no_content_without_platform_call(
-        ds_world, fake_platform, monkeypatch):
+def test_both_error_json_returns_no_content_without_storage_write(docs_backend, ds_world):
     w = ds_world
     tx = 'ERROR_JSON:{"error": "transcription failed"}'
     summary = '  ' + _summary_error_text() + '  '
     # build_payload contract: no valid document -> no_content.
     assert build_payload(stub_recording(transcription=tx, summary=summary)) == (
         None, 'delivery_sync_no_content')
-    # End to end through sync_recordings: no HTTP call to the platform.
+    # End to end through sync_recordings: no object storage write.
     rec = w.recording(transcription=tx, summary=summary)
-    set_platform_env(monkeypatch, fake_platform)
     results, error = sync_recordings(w.admin, [rec.id])
     assert error is None
     assert results == [{'recording_id': rec.id, 'ok': False,
                         'code': 'delivery_sync_no_content'}]
-    assert fake_platform.received() == []
+    assert docs_backend.client.calls == []

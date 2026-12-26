@@ -1,20 +1,17 @@
 """Shared fixtures for the delivery-platform-sync tests.
 
-A real ``ThreadingHTTPServer`` on 127.0.0.1 stands in for the delivery
-platform: it records every request (method, path, headers, raw body and the
-parsed JSON) and answers either with the default contract success or with a
-behaviour configured per test.  No request ever leaves this host.
+The feature now writes Markdown documents straight to object storage under
+``recordings-docs/``.  ``FakeDocsBackend`` stands in for the S3 backend of the
+storage service: its ``_get_client()`` returns a small fake ``put_object``
+client that records every call and keeps the objects in memory (so overwrites
+and retained old keys can be checked).  No network is used here.
 
 ``ds_world`` creates the users and recordings the service and route tests
 need and removes them afterwards (InternalShare included).
 """
 
-import json
-import socket
-import threading
 import uuid
-from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -23,16 +20,15 @@ from src.app import app
 from src.database import db
 from src.models import InternalShare, OssAutoImportObject, ProcessingJob, Recording, User
 
-API_KEY = 'test-delivery-api-key-not-real'
-BASE_URL = 'https://speakr.example.test'
-SECRET_TEXT = 'fake-delivery-key-9f3c'
-SYNC_PATH = '/api/v1/recordings/files/sync'
+BUCKET = 'docs-test-bucket'
+APP_BASE = 'https://speakr.example.test'
 CREATED = datetime(2026, 12, 24, 6, 2, 22, 123456)
 MEETING = datetime(2026, 12, 24, 6, 2, 22)
-SEGMENT = json.dumps([
-    {'speaker': 'SPEAKER_00', 'sentence': 'Hello there.', 'start_time': 0, 'end_time': 1},
-    {'speaker': 'SPEAKER_01', 'sentence': 'Hi.', 'start_time': 1, 'end_time': 2},
-])
+SEGMENT = ('[{"speaker": "SPEAKER_00", "sentence": "Hello there.", '
+           '"start_time": 0, "end_time": 1}, '
+           '{"speaker": "SPEAKER_01", "sentence": "Hi.", '
+           '"start_time": 1, "end_time": 2}]')
+_LABELS = {'transcript': '原文', 'summary': '摘要'}
 
 
 def stub_recording(**overrides):
@@ -47,153 +43,74 @@ def stub_recording(**overrides):
     return SimpleNamespace(**values)
 
 
-def saved_body(kinds):
-    """The platform success response for the given document kinds."""
-    return {'success': True,
-            'data': {'documents': [
-                {'kind': kind, 'key': f'recordings-docs/2026-12-24/r1-{kind}.md',
-                 'status': 'saved', 'error_code': None} for kind in kinds]}}
-
-
-class FakePlatform:
-    """An in-memory delivery platform HTTP server on 127.0.0.1."""
+class FakeDocsClient:
+    """Records ``put_object`` calls and keeps the written objects in memory."""
 
     def __init__(self):
-        self.requests = []
-        self.lock = threading.Lock()
-        self.responder = None
-        self.drop = False
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), self._handler())
-        self.server.daemon_threads = True
-        self.thread = threading.Thread(target=self.server.serve_forever,
-                                       kwargs={'poll_interval': 0.02}, daemon=True)
-        self.thread.start()
+        self.calls = []
+        self.objects = {}
+        self.delete_calls = []
+        self.fail = None
 
-    @property
-    def port(self):
-        return self.server.server_port
+    def put_object(self, **kwargs):
+        self.calls.append(dict(kwargs))
+        if self.fail is not None:
+            exc = self.fail(**kwargs)
+            if exc is not None:
+                raise exc
+        self.objects[kwargs['Key']] = kwargs['Body']
+        return {'ETag': '"fake-etag"'}
 
-    @property
-    def base_url(self):
-        return f'http://127.0.0.1:{self.port}'
+    def delete_object(self, **kwargs):
+        self.delete_calls.append(dict(kwargs))
+        self.objects.pop(kwargs.get('Key'), None)
+        return {}
 
-    def reset(self):
-        with self.lock:
-            self.requests.clear()
-        self.responder = None
-        self.drop = False
+    def keys(self):
+        return list(self.objects)
 
-    def drop_connections(self):
-        """Close every connection right after reading the request."""
-        self.drop = True
 
-    def reply(self, status=200, body=None, headers=None, delay=0.0):
-        """Answer every request the same way; body may be a dict or bytes."""
-        if body is None:
-            body = saved_body(['transcript', 'summary'])
-        self.responder = lambda req: (status, headers or {}, body, delay)
+class FakeDocsBackend:
+    """A storage backend whose boto3 client is ``FakeDocsClient``."""
 
-    def reply_with(self, callback, delay=0.0):
-        """callback(request) -> (status, headers, body)."""
-        def wrapped(req):
-            status, headers, body = callback(req)
-            return status, headers, body, delay
-        self.responder = wrapped
+    def __init__(self, bucket=BUCKET, client=None, client_error=None):
+        self.bucket = bucket
+        self.client = client or FakeDocsClient()
+        self.client_error = client_error
+        self.get_client_calls = 0
 
-    def _default(self, req):
-        kinds = [doc.get('kind') for doc in (req.get('json') or {}).get('documents', [])
-                 if isinstance(doc, dict)]
-        return 200, {}, saved_body(kinds), 0.0
+    def _get_client(self):
+        self.get_client_calls += 1
+        if self.client_error is not None:
+            raise self.client_error
+        return self.client
 
-    def received(self):
-        with self.lock:
-            return list(self.requests)
 
-    def _handler(self):
-        platform = self
+def set_delivery_env(monkeypatch, *, enabled=True):
+    """Set the only delivery switch; keep APP_BASE_URL at a fake .test host."""
+    monkeypatch.setenv('DELIVERY_PLATFORM_ENABLED', 'true' if enabled else 'false')
+    monkeypatch.setenv('APP_BASE_URL', APP_BASE)
 
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = 'HTTP/1.1'
 
-            def log_message(self, *args):
-                pass
-
-            def do_POST(self):
-                length = int(self.headers.get('Content-Length') or 0)
-                raw = self.rfile.read(length) if length else b''
-                try:
-                    parsed = json.loads(raw.decode('utf-8'))
-                except (ValueError, UnicodeDecodeError):
-                    parsed = None
-                record = {'method': self.command, 'path': self.path,
-                          'headers': {k: v for k, v in self.headers.items()},
-                          'raw': raw, 'json': parsed}
-                with platform.lock:
-                    platform.requests.append(record)
-                if platform.drop:
-                    self.close_connection = True
-                    try:
-                        self.connection.shutdown(socket.SHUT_RDWR)
-                    except OSError:
-                        pass
-                    self.connection.close()
-                    return
-                responder = platform.responder
-                if responder is None:
-                    status, headers, body, delay = platform._default(record)
-                else:
-                    status, headers, body, delay = responder(record)
-                if delay:
-                    threading.Event().wait(delay)
-                if isinstance(body, (dict, list, int, float, bool)):
-                    data = json.dumps(body, ensure_ascii=False).encode('utf-8')
-                    headers = {'Content-Type': 'application/json; charset=utf-8', **headers}
-                elif isinstance(body, str):
-                    data = body.encode('utf-8')
-                else:
-                    data = body or b''
-                self.send_response(status)
-                for key, value in headers.items():
-                    self.send_header(key, value)
-                self.send_header('Content-Length', str(len(data)))
-                self.end_headers()
-                try:
-                    self.wfile.write(data)
-                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-                    pass
-
-        return Handler
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
+def point_storage_at(monkeypatch, s3_backend):
+    """Make the storage service expose ``s3_backend`` as its S3 backend."""
+    service = SimpleNamespace(s3=s3_backend)
+    monkeypatch.setattr('src.services.storage.get_storage_service', lambda: service)
 
 
 @pytest.fixture
-def fake_platform():
-    platform = FakePlatform()
-    try:
-        yield platform
-    finally:
-        platform.close()
-
-
-def set_platform_env(monkeypatch, platform=None, *, enabled=True,
-                     base_url=None, api_key=API_KEY, timeout='30'):
-    """Point the DELIVERY_PLATFORM_* variables at the fake platform."""
-    if base_url is None and platform is not None:
-        base_url = platform.base_url
-    monkeypatch.setenv('DELIVERY_PLATFORM_ENABLED', 'true' if enabled else 'false')
-    monkeypatch.setenv('DELIVERY_PLATFORM_BASE_URL', base_url or '')
-    monkeypatch.setenv('DELIVERY_PLATFORM_API_KEY', api_key)
-    monkeypatch.setenv('DELIVERY_PLATFORM_TIMEOUT_SECONDS', str(timeout))
-    monkeypatch.delenv('DELIVERY_PLATFORM_API_KEY_FILE', raising=False)
-    monkeypatch.setenv('APP_BASE_URL', BASE_URL)
+def docs_backend(monkeypatch):
+    """An enabled feature with a working fake S3 backend."""
+    backend = FakeDocsBackend()
+    point_storage_at(monkeypatch, backend)
+    set_delivery_env(monkeypatch, enabled=True)
+    return backend
 
 
 def payload_for(recording_id=1, kinds=('transcript', 'summary'), title='测试会议'):
-    """A minimal valid payload for the client tests."""
-    documents = [{'kind': kind, 'filename': f'文档_{kind}.md',
+    """A minimal valid payload for the storage tests."""
+    documents = [{'kind': kind,
+                  'filename': f'{title}_2026-12-24_张三、李四_{_LABELS[kind]}.md',
                   'content_md': f'# {title}\n\n正文 {kind}\n'} for kind in kinds]
     return {'source': 'speakr', 'recording_id': recording_id,
             'recording_uid': f'r{recording_id}-20261224T060222123456Z',
@@ -248,7 +165,7 @@ class SyncWorld:
         return recording
 
     def ledger(self, recording, key, *, status='imported', etag='etag1'):
-        row = OssAutoImportObject(bucket='test-bucket', key=key, etag=etag,
+        row = OssAutoImportObject(bucket=BUCKET, key=key, etag=etag,
                                   status=status, recording_id=recording.id)
         db.session.add(row)
         db.session.commit()
