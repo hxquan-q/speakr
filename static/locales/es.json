@@ -5267,14 +5267,17 @@
     "retryFailed": "Reintentar fallidas",
     "successCount": "Enviadas: {{count}}",
     "failedCount": "Fallidas: {{count}}",
+    "duplicateCount": "Ya existe: {{count}}",
     "failedDocs": "Documentos fallidos: {{kinds}}",
     "networkError": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
     "failed": "No se pudo enviar a la plataforma de entrega.",
+    "duplicateHint": "El mismo contenido ya existe; no se volvió a subir.",
     "status": {
       "pending": "En espera",
       "sending": "Enviando",
       "success": "Enviada",
-      "failed": "Fallida"
+      "failed": "Fallida",
+      "duplicate": "No volver a subir"
     },
     "kind": {
       "transcript": "Transcripción",

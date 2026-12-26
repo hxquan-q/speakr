@@ -32,6 +32,9 @@ def test_write_logs_never_expose_filename_key_content_bucket_or_exception_text(
            f'{payload["recording_uid"]}/{SECRET_FILENAME}')
 
     assert write_documents(payload, docs_backend)[1] is None
+    # Make HEAD unavailable so the same content is written again (the fallback
+    # path) and the put failure is logged.
+    docs_backend.client.head_enabled = False
     docs_backend.client.fail = lambda **kwargs: RuntimeError(SECRET_EXCEPTION)
     assert write_documents(payload, docs_backend)[1] == 'delivery_sync_document_failed'
     # A validation failure (invalid file name) is logged without echoing it.

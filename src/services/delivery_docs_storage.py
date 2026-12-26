@@ -8,6 +8,7 @@ credential ever enters a log line: failure logs carry only the recording id,
 the document kind and the exception class name.
 """
 
+import hashlib
 import logging
 import os
 import re
@@ -146,6 +147,32 @@ def _log_exception(recording_id, kind, exc):
                    recording_id, kind, type(exc).__name__, extra)
 
 
+def _head_object(client, backend, key):
+    """The existing object's metadata, or None when it is missing or unknown."""
+    head = getattr(client, 'head_object', None)
+    if not callable(head):
+        return None
+    try:
+        meta = head(Bucket=backend.bucket, Key=key)
+    except Exception:
+        return None
+    return meta if isinstance(meta, dict) else None
+
+
+def _is_unchanged(client, backend, key, body):
+    """Whether key already holds exactly body (same size and MD5 ETag)."""
+    meta = _head_object(client, backend, key)
+    if meta is None:
+        return False
+    length = meta.get('ContentLength')
+    etag = meta.get('ETag')
+    if isinstance(length, bool) or not isinstance(length, int) or length != len(body):
+        return False
+    if not isinstance(etag, str) or etag.strip('"').lower() != hashlib.md5(body).hexdigest():
+        return False
+    return True
+
+
 def _write_one(client, backend, payload, document, kind, duplicate_names):
     recording_id = payload.get('recording_id')
     if kind not in _KINDS:
@@ -171,14 +198,16 @@ def _write_one(client, backend, payload, document, kind, duplicate_names):
         return False
     if len(body) > MAX_DOCUMENT_BYTES:
         _log_validation_failure(recording_id, kind)
-        return False
+        return None
+    if _is_unchanged(client, backend, key, body):
+        return 'unchanged'
     try:
         client.put_object(Bucket=backend.bucket, Key=key, Body=body,
                           ContentType=CONTENT_TYPE)
     except Exception as exc:
         _log_exception(recording_id, kind, exc)
-        return False
-    return True
+        return None
+    return 'saved'
 
 
 def write_documents(payload, backend):
@@ -201,8 +230,8 @@ def write_documents(payload, backend):
         return failed, 'delivery_sync_document_failed'
     results = []
     for document, kind in zip(documents, kinds):
-        saved = _write_one(client, backend, payload, document, kind, duplicate_names)
-        results.append({'kind': kind, 'status': 'saved' if saved else 'failed'})
-    if all(item['status'] == 'saved' for item in results):
-        return results, None
-    return results, 'delivery_sync_document_failed'
+        status = _write_one(client, backend, payload, document, kind, duplicate_names)
+        results.append({'kind': kind, 'status': status or 'failed'})
+    if any(item['status'] == 'failed' for item in results):
+        return results, 'delivery_sync_document_failed'
+    return results, None

@@ -5267,14 +5267,17 @@
     "retryFailed": "Réessayer les échecs",
     "successCount": "Envoyés : {{count}}",
     "failedCount": "Échecs : {{count}}",
+    "duplicateCount": "Déjà présent : {{count}}",
     "failedDocs": "Documents en échec : {{kinds}}",
     "networkError": "Erreur réseau. Vérifiez votre connexion et réessayez.",
     "failed": "L'envoi vers la plateforme de livraison a échoué.",
+    "duplicateHint": "Le même contenu existe déjà ; il n'a pas été envoyé à nouveau.",
     "status": {
       "pending": "En attente",
       "sending": "Envoi",
       "success": "Envoyé",
-      "failed": "Échec"
+      "failed": "Échec",
+      "duplicate": "Ne pas envoyer à nouveau"
     },
     "kind": {
       "transcript": "Transcription",

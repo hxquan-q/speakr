@@ -231,6 +231,33 @@ def test_results_shape_ordering_localized_errors_and_no_leaks(api_env, ds_world)
     assert len(api_env.client.calls) == 6  # ok 2 + doc_failed 2 attempted + write_failed 2 attempted
 
 
+def test_repeated_send_returns_ok_true_with_unchanged_documents(api_env, ds_world):
+    w = ds_world
+    rec = w.recording()
+    first = client_for(w.admin).post(SEND, json={'recording_ids': [rec.id]})
+    assert first.status_code == 200, first.get_data(as_text=True)[:300]
+    first_result = first.get_json()['results'][0]
+    assert first_result['ok'] is True
+    assert first_result['documents'] == [
+        {'kind': 'transcript', 'status': 'saved'},
+        {'kind': 'summary', 'status': 'saved'},
+    ]
+    assert len(api_env.client.calls) == 2
+
+    second = client_for(w.admin).post(SEND, json={'recording_ids': [rec.id]})
+    assert second.status_code == 200, second.get_data(as_text=True)[:300]
+    second_result = second.get_json()['results'][0]
+    assert second_result['ok'] is True
+    assert second_result['documents'] == [
+        {'kind': 'transcript', 'status': 'unchanged'},
+        {'kind': 'summary', 'status': 'unchanged'},
+    ]
+    assert 'code' not in second_result and 'error' not in second_result
+    assert len(api_env.client.calls) == 2
+    raw = second.get_data(as_text=True)
+    assert 'recordings-docs/' not in raw and BUCKET not in raw
+
+
 def test_item_errors_are_localized_in_the_users_language(api_env, ds_world):
     w = ds_world
     w.admin.ui_language = 'zh'
@@ -351,6 +378,16 @@ def test_buttons_still_shown_when_enabled_but_not_configured(ds_world, monkeypat
     assert r.status_code == 200
     html = r.get_data(as_text=True)
     assert OPEN in html and BULK in html, path
+
+
+def test_index_includes_duplicate_result_markers(ds_world, monkeypatch):
+    _enable_both(monkeypatch)
+    html = client_for(ds_world.admin).get('/').get_data(as_text=True)
+    for marker in ('data-delivery-sync-duplicate-hint',
+                   'data-delivery-sync-duplicate-count',
+                   'deliverySync.duplicateHint',
+                   'deliverySync.duplicateCount'):
+        assert marker in html, marker
 
 
 def test_shared_pages_never_render_the_buttons(ds_world, monkeypatch):

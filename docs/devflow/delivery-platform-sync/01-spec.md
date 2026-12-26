@@ -187,3 +187,17 @@ CP1：请用户逐条确认 AC、范围边界、风险标记、standard 档位�
   - 笔记（notes）/对话（chat）/音频下载文件名保持不变；交付平台 OSS key 命名不变。
 - 测试：原文（txt/md/模板导出）与摘要（md/docx）文件名断言覆盖中文标题、有/无参会人、空标题兜底、长度截断，及既有下载回归。
 - 风险标记：用户可见文案（下载文件名）；共享模块 `src/api/recordings.py`、`src/services/delivery_sync_documents.py`；无新增对外接口、无数据迁移、无破坏性删除、无权限变化。
+
+---
+
+# T05（小改动）：重复上传检测与「请勿重复上传」提示
+
+- 来由：用户反馈（2026-12-26）：对已存在相同内容再次发送时显示「上传成功」有误导，应检测到相同内容并提示「请勿重复上传」。
+- 行为：
+  - 后端 `delivery_docs_storage.write_documents` 在每份文档 `put_object` 前调用 `head_object`（同一 `Bucket`/`Key`）；若对象存在且 `ContentLength == len(body)` 且 ETag（去引号、小写）等于正文 MD5 → 不重复上传，该文档结果 `status: unchanged`；若存在但内容不同 → 照常 `put_object` 覆盖，`status: saved`；若不存在或 head 失败/不可用 → 照常 put。PDF? 无。
+  - 原文与摘要两份各自独立判断；全部无 failed 时整体仍 `ok=true`（`documents` 各自带 `saved|unchanged|failed`）；失败错误码/重试语义不变；不删除对象、不改审计事件形状。
+  - 前端结果行：当返回文档全部为 `unchanged` 时行状态为 `duplicate`，标签显示「请勿重复上传」，并在行下提示「已存在相同内容，未重复写入」；成功/失败/重试逻辑不变；完成汇总新增重复条数（有重复时显示）。
+  - 部分文档保存、部分 unchanged 时按成功显示（至少一份新写入）。
+- 文案：8 个 locale 新增 `deliverySync.status.duplicate`、`deliverySync.duplicateHint`、`deliverySync.duplicateCount`（占位符按 i18n 用 `{{count}}`）。
+- 测试：后端相同跳过（不调用 put）、不同覆盖、head 不存在/抛错回落、部分 unchanged；真实 boto3 用例适配 head 请求；前端 duplicate 状态与 Vitest；locale 键一致与既有回归。
+- 风险标记：用户可见文案/UI（结果状态）；共享模块 `delivery_docs_storage.py`、`delivery-sync.js`、`delivery-sync-modal.html`、8 locale；无新增接口字段破坏（`documents[].status` 增加 `unchanged` 取值）。

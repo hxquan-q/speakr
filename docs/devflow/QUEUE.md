@@ -4,4 +4,4 @@
 |---|---|---|---|---|
 | bailian-funasr | done | done | PR #1 已合并(77a018d)；修复已随 oss-auto-import 部署正式环境一并上线（含 CSP） | — |
 | oss-auto-import | done | done | CP3 闭环、done；已部署正式环境，用户 E2E 通过；本地 commit 6b7213c，随 PR #2 合入 master（3ade4d3） | - |
-| delivery-platform-sync | review | 返工完成：直写 OSS + 下载命名统一，待平台侧监工复核 | 原 HTTP 版 PR #2 已合并（master 3ade4d3）并部署正式环境；返工在分支 feat/delivery-sync-oss 本地提交（直写对象存储 `recordings-docs/`、下载文件名统一，T03+T04 测试 PASS）；待平台侧监工复核新代码与测试；真实写入仅录音 id=2 两份、须复核通过；push/PR/合并/部署需另行用户同意 | — |
+| delivery-platform-sync | implementation | T05 实现中（重复上传提示「请勿重复上传」） | 1bba6fa 已部署正式环境且真实写入核验通过（录音 id=2 两份、重复覆盖幂等）；用户新增 T05：检测相同内容不重传并提示；②实现→③测试→需再问用户是否部署；push/PR 待用户另行同意（1bba6fa 仍未 push） | — |

@@ -19,6 +19,9 @@ const TRANSLATIONS = {
     'deliverySync.status.sending': 'Sending',
     'deliverySync.status.success': 'Sent',
     'deliverySync.status.failed': 'Failed',
+    'deliverySync.status.duplicate': 'Do not upload again',
+    'deliverySync.duplicateHint': 'The same content already exists; it was not uploaded again.',
+    'deliverySync.duplicateCount': 'Already exists: {{count}}',
     'deliverySync.selectedCount': '{{count}} recording(s) to send:',
     'deliverySync.successCount': 'Sent: {{count}}',
     'deliverySync.failedCount': 'Failed: {{count}}',
@@ -61,6 +64,15 @@ const reply = (status, body) => ({
 const savedBody = (recordingId, kinds = ['transcript', 'summary']) => ({
     results: [{ recording_id: recordingId, ok: true,
         documents: kinds.map(kind => ({ kind, status: 'saved' })) }],
+});
+const unchangedBody = (recordingId, kinds = ['transcript', 'summary']) => ({
+    results: [{ recording_id: recordingId, ok: true,
+        documents: kinds.map(kind => ({ kind, status: 'unchanged' })) }],
+});
+const mixedBody = (recordingId, statuses) => ({
+    results: [{ recording_id: recordingId, ok: true,
+        documents: statuses.map((status, index) => ({
+            kind: index === 0 ? 'transcript' : 'summary', status })) }],
 });
 const failedBody = (recordingId, code, extra = {}) => ({
     results: [{ recording_id: recordingId, ok: false, code, ...extra }],
@@ -364,13 +376,96 @@ describe('useDeliverySync', () => {
         expect(sync.deliverySyncSuccessCount.value).toBe(1);
     });
 
+    it('shows duplicate status and counts when every document is unchanged', async () => {
+        const sync = makeSync();
+        const calls = mockFetch((call) =>
+            reply(200, unchangedBody(call.body.recording_ids[0])));
+        sync.openDeliverySyncModal([{ id: 1, title: '重复会议' }]);
+        expect(sync.deliverySyncDuplicateCount.value).toBe(0);
+        await sync.confirmDeliverySync();
+        const [item] = sync.deliverySyncItems.value;
+        expect(item.status).toBe('duplicate');
+        expect(item.code).toBe('');
+        expect(item.message).toBe('');
+        expect(item.failedKinds).toEqual([]);
+        expect(sync.deliverySyncDuplicateCount.value).toBe(1);
+        expect(sync.deliverySyncSuccessCount.value).toBe(0);
+        expect(sync.deliverySyncFailedCount.value).toBe(0);
+        expect(sync.deliverySyncHasFailed.value).toBe(false);
+        expect(sync.deliverySyncStatusLabel(item.status)).toBe('Do not upload again');
+        expect(sync.deliverySyncStatusClass(item.status)).toBe('pill-status--processing');
+        expect(sync.deliverySyncItemMessage(item)).toBe('');
+        expect(calls.length).toBe(1);
+    });
+
+    it('treats a mix of unchanged and saved documents as a success', async () => {
+        const sync = makeSync();
+        mockFetch((call) =>
+            reply(200, mixedBody(call.body.recording_ids[0], ['unchanged', 'saved'])));
+        sync.openDeliverySyncModal([{ id: 1 }]);
+        await sync.confirmDeliverySync();
+        expect(sync.deliverySyncItems.value[0].status).toBe('success');
+        expect(sync.deliverySyncSuccessCount.value).toBe(1);
+        expect(sync.deliverySyncDuplicateCount.value).toBe(0);
+    });
+
+    it('keeps ok responses without documents as success, not duplicate', async () => {
+        const sync = makeSync();
+        mockFetch((call) => {
+            const id = call.body.recording_ids[0];
+            if (id === 1) {
+                return reply(200, { results: [{ recording_id: 1, ok: true, documents: [] }] });
+            }
+            if (id === 2) return reply(200, { results: [{ recording_id: 2, ok: true }] });
+            return reply(200, { results: [{ recording_id: 3, ok: true, documents: null }] });
+        });
+        sync.openDeliverySyncModal([{ id: 1 }, { id: 2 }, { id: 3 }]);
+        await sync.confirmDeliverySync();
+        expect(sync.deliverySyncItems.value.map(i => i.status))
+            .toEqual(['success', 'success', 'success']);
+        expect(sync.deliverySyncDuplicateCount.value).toBe(0);
+    });
+
+    it('counts duplicate rows and never retries them', async () => {
+        const sync = makeSync();
+        let failOnce = true;
+        const calls = mockFetch((call) => {
+            const id = call.body.recording_ids[0];
+            if (id === 1) return reply(200, unchangedBody(1));
+            if (id === 2 && failOnce) {
+                failOnce = false;
+                return reply(200, failedBody(2, 'delivery_sync_no_content'));
+            }
+            return reply(200, savedBody(id));
+        });
+        sync.openDeliverySyncModal([{ id: 1 }, { id: 2 }, { id: 3 }]);
+        await sync.confirmDeliverySync();
+        expect(sync.deliverySyncItems.value.map(i => i.status))
+            .toEqual(['duplicate', 'failed', 'success']);
+        expect(sync.deliverySyncDuplicateCount.value).toBe(1);
+        expect(sync.deliverySyncSuccessCount.value).toBe(1);
+        expect(sync.deliverySyncFailedCount.value).toBe(1);
+        expect(sync.deliverySyncHasFailed.value).toBe(true);
+        expect(calls.length).toBe(3);
+
+        await sync.retryFailedDeliverySync();
+        expect(calls.length).toBe(4);
+        expect(calls[3].body.recording_ids).toEqual([2]);
+        expect(sync.deliverySyncItems.value.map(i => i.status))
+            .toEqual(['duplicate', 'success', 'success']);
+        expect(sync.deliverySyncDuplicateCount.value).toBe(1);
+        expect(sync.deliverySyncSuccessCount.value).toBe(2);
+        expect(sync.deliverySyncFailedCount.value).toBe(0);
+    });
+
     it('labels statuses and failed kinds in the user language', () => {
         const sync = makeSync();
-        expect(['pending', 'sending', 'success', 'failed', 'other']
+        expect(['pending', 'sending', 'success', 'duplicate', 'failed', 'other']
             .map(sync.deliverySyncStatusLabel))
-            .toEqual(['Waiting', 'Sending', 'Sent', 'Failed', '']);
+            .toEqual(['Waiting', 'Sending', 'Sent', 'Do not upload again', 'Failed', '']);
         expect(sync.deliverySyncStatusClass('sending')).toBe('pill-status--processing');
         expect(sync.deliverySyncStatusClass('success')).toBe('pill-status--success');
+        expect(sync.deliverySyncStatusClass('duplicate')).toBe('pill-status--processing');
         expect(sync.deliverySyncStatusClass('failed')).toBe('pill-status--danger');
         expect(sync.deliverySyncStatusClass('pending')).toBe('pill-status--pending');
         expect(sync.deliverySyncItemMessage(null)).toBe('');

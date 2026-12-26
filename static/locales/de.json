@@ -5267,14 +5267,17 @@
     "retryFailed": "Fehlgeschlagene erneut versuchen",
     "successCount": "Gesendet: {{count}}",
     "failedCount": "Fehlgeschlagen: {{count}}",
+    "duplicateCount": "Bereits vorhanden: {{count}}",
     "failedDocs": "Fehlgeschlagene Dokumente: {{kinds}}",
     "networkError": "Netzwerkfehler. Prüfe deine Verbindung und versuche es erneut.",
     "failed": "Senden an die Lieferplattform fehlgeschlagen.",
+    "duplicateHint": "Der gleiche Inhalt existiert bereits; er wurde nicht erneut hochgeladen.",
     "status": {
       "pending": "Wartet",
       "sending": "Wird gesendet",
       "success": "Gesendet",
-      "failed": "Fehlgeschlagen"
+      "failed": "Fehlgeschlagen",
+      "duplicate": "Nicht erneut hochladen"
     },
     "kind": {
       "transcript": "Transkript",

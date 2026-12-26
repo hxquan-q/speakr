@@ -9,10 +9,12 @@ exact arguments, per-document failures stay isolated, oversized documents fail
 without truncation and repeated sync overwrites while never deleting.
 """
 
+import hashlib
 import logging
 from dataclasses import fields
 
 import pytest
+from botocore.exceptions import ClientError
 from types import SimpleNamespace
 
 from src.services import delivery_docs_storage as storage
@@ -221,6 +223,8 @@ def test_put_object_arguments_utf8_body_and_result_shape(docs_backend):
         {'kind': 'summary', 'status': 'saved'},
     ]
     assert len(docs_backend.client.calls) == 2
+    assert [(call['Bucket'], call['Key']) for call in docs_backend.client.head_calls] == [
+        (call['Bucket'], call['Key']) for call in docs_backend.client.calls]
     for call, doc in zip(docs_backend.client.calls, payload['documents']):
         expected_key = (f'{DOCS_ROOT}{payload["date_dir"]}/'
                         f'{payload["recording_uid"]}/{doc["filename"]}')
@@ -237,20 +241,274 @@ def test_put_object_arguments_utf8_body_and_result_shape(docs_backend):
     assert docs_backend.client.delete_calls == []
 
 
-def test_repeated_sync_overwrites_the_same_key(docs_backend):
+def test_repeated_identical_sync_is_unchanged_without_put(docs_backend):
+    payload = payload_for()
+    assert write_documents(payload, docs_backend) == (
+        [{'kind': 'transcript', 'status': 'saved'},
+         {'kind': 'summary', 'status': 'saved'}], None)
+    keys = set(docs_backend.client.keys())
+    assert len(docs_backend.client.calls) == 2
+    assert len(docs_backend.client.head_calls) == 2
+
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [
+        {'kind': 'transcript', 'status': 'unchanged'},
+        {'kind': 'summary', 'status': 'unchanged'},
+    ]
+    # Only HEAD was sent for each document; the stored objects are untouched.
+    assert len(docs_backend.client.calls) == 2
+    assert len(docs_backend.client.head_calls) == 4
+    assert set(docs_backend.client.keys()) == keys
+    assert docs_backend.client.delete_calls == []
+
+
+def test_repeated_sync_overwrites_the_changed_document_and_skips_the_rest(docs_backend):
     payload = payload_for()
     assert write_documents(payload, docs_backend)[1] is None
-    keys = set(docs_backend.client.keys())
-    assert len(keys) == 2
+    keys = docs_backend.client.keys()
+    transcript_key = next(key for key in keys if key.endswith('_原文.md'))
+    summary_key = next(key for key in keys if key.endswith('_摘要.md'))
+    summary_before = docs_backend.client.objects[summary_key]
+
     updated = '# 测试会议\n\n更新后的正文\n'
     payload['documents'][0]['content_md'] = updated
     documents, code = write_documents(payload, docs_backend)
-    assert code is None and all(doc['status'] == 'saved' for doc in documents)
-    assert set(docs_backend.client.keys()) == keys
-    assert len(docs_backend.client.calls) == 4
-    transcript_key = docs_backend.client.calls[0]['Key']
+    assert code is None
+    assert documents == [
+        {'kind': 'transcript', 'status': 'saved'},
+        {'kind': 'summary', 'status': 'unchanged'},
+    ]
+    assert len(docs_backend.client.calls) == 3
+    assert docs_backend.client.calls[2]['Key'] == transcript_key
     assert docs_backend.client.objects[transcript_key] == updated.encode('utf-8')
+    assert docs_backend.client.objects[summary_key] == summary_before
+    assert set(docs_backend.client.keys()) == set(keys)
     assert docs_backend.client.delete_calls == []
+
+
+def test_same_size_different_etag_is_saved_and_overwritten(docs_backend):
+    payload = payload_for(kinds=('transcript',))
+    assert write_documents(payload, docs_backend)[1] is None
+    key = docs_backend.client.calls[0]['Key']
+    original = payload['documents'][0]['content_md']
+    updated = original.replace('正文', '修改')
+    assert updated != original
+    assert len(updated.encode('utf-8')) == len(original.encode('utf-8'))
+    payload['documents'][0]['content_md'] = updated
+
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(docs_backend.client.calls) == 2
+    assert docs_backend.client.objects[key] == updated.encode('utf-8')
+
+
+def test_different_size_content_is_saved_and_overwritten(docs_backend):
+    payload = payload_for(kinds=('transcript',))
+    assert write_documents(payload, docs_backend)[1] is None
+    key = docs_backend.client.calls[0]['Key']
+    original = payload['documents'][0]['content_md']
+    updated = original + '追加一段更长的正文\n'
+    payload['documents'][0]['content_md'] = updated
+
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(docs_backend.client.calls) == 2
+    assert docs_backend.client.objects[key] == updated.encode('utf-8')
+
+
+def test_missing_key_head_404_falls_back_to_put(docs_backend):
+    payload = payload_for(kinds=('transcript',))
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(docs_backend.client.head_calls) == 1
+    assert len(docs_backend.client.calls) == 1
+
+
+def test_missing_or_non_callable_head_falls_back_to_put(docs_backend):
+    payload = payload_for(kinds=('transcript',))
+    docs_backend.client.head_object = None
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(docs_backend.client.calls) == 1
+
+    calls = []
+
+    def put_object(**kwargs):
+        calls.append(kwargs)
+        return {'ETag': '"fake-etag"'}
+
+    client = SimpleNamespace(put_object=put_object)
+    backend = FakeDocsBackend(client=client)
+    payload = payload_for(kinds=('transcript',))
+    documents, code = write_documents(payload, backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('head_error', [
+    pytest.param(ClientError(
+        {'Error': {'Code': '404', 'Message': 'Not Found'},
+         'ResponseMetadata': {'HTTPStatusCode': 404}}, 'HeadObject'), id='404-client-error'),
+    pytest.param(ClientError(
+        {'Error': {'Code': 'AccessDenied', 'Message': 'secret-head-denied'},
+         'ResponseMetadata': {'HTTPStatusCode': 403}}, 'HeadObject'), id='403-access-denied'),
+    pytest.param(RuntimeError('secret-head-error'), id='runtime-error'),
+    pytest.param(TimeoutError('secret-head-timeout'), id='timeout'),
+], ids=['404-client-error', '403-access-denied', 'runtime-error', 'timeout'])
+def test_head_exception_falls_back_to_put_and_is_not_logged(docs_backend, caplog, head_error):
+    caplog.set_level(logging.DEBUG)
+    docs_backend.client.head_error = head_error
+    payload = payload_for(kinds=('transcript',))
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(docs_backend.client.calls) == 1
+    records = [r.getMessage() for r in caplog.records
+               if r.name == 'src.services.delivery_docs_storage']
+    assert records == []
+    assert 'secret-head' not in caplog.text
+
+
+@pytest.mark.parametrize('response', [
+    pytest.param(None, id='none'),
+    pytest.param([], id='list'),
+    pytest.param('nope', id='str'),
+    pytest.param(42, id='int'),
+])
+def test_non_dict_head_response_falls_back_to_put(docs_backend, response):
+    docs_backend.client.head_response = response
+    payload = payload_for(kinds=('transcript',))
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(docs_backend.client.calls) == 1
+
+
+def _wrong_head_meta(kind, body):
+    digest = hashlib.md5(body).hexdigest()
+    return {
+        'length-smaller': {'ContentLength': len(body) - 1, 'ETag': f'"{digest}"'},
+        'length-bigger': {'ContentLength': len(body) + 1, 'ETag': f'"{digest}"'},
+        'etag-mismatch': {
+            'ContentLength': len(body),
+            'ETag': f'"{hashlib.md5(b"other").hexdigest()}"'},
+        'length-bool': {'ContentLength': True, 'ETag': f'"{digest}"'},
+        'length-str': {'ContentLength': str(len(body)), 'ETag': f'"{digest}"'},
+        'etag-none': {'ContentLength': len(body), 'ETag': None},
+        'etag-int': {'ContentLength': len(body), 'ETag': 123},
+        'length-missing': {'ETag': f'"{digest}"'},
+        'empty': {},
+    }[kind]
+
+
+@pytest.mark.parametrize('kind', [
+    'length-smaller', 'length-bigger', 'etag-mismatch', 'length-bool',
+    'length-str', 'etag-none', 'etag-int', 'length-missing', 'empty',
+])
+def test_head_metadata_mismatch_or_malformed_falls_back_to_put(docs_backend, kind):
+    payload = payload_for(kinds=('transcript',))
+    body = payload['documents'][0]['content_md'].encode('utf-8')
+    docs_backend.client.head_response = _wrong_head_meta(kind, body)
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'saved'}]
+    assert len(docs_backend.client.calls) == 1
+    assert docs_backend.client.objects[docs_backend.client.calls[0]['Key']] == body
+
+
+@pytest.mark.parametrize('etag_format', [
+    'quoted', 'quoted-upper', 'unquoted', 'unquoted-upper',
+])
+def test_etag_quotes_and_case_are_ignored(docs_backend, etag_format):
+    payload = payload_for(kinds=('transcript',))
+    assert write_documents(payload, docs_backend)[1] is None
+    body = payload['documents'][0]['content_md'].encode('utf-8')
+    digest = hashlib.md5(body).hexdigest()
+    etag = {
+        'quoted': f'"{digest}"',
+        'quoted-upper': f'"{digest.upper()}"',
+        'unquoted': digest,
+        'unquoted-upper': digest.upper(),
+    }[etag_format]
+    docs_backend.client.head_response = {'ContentLength': len(body), 'ETag': etag}
+
+    documents, code = write_documents(payload, docs_backend)
+    assert code is None
+    assert documents == [{'kind': 'transcript', 'status': 'unchanged'}]
+    assert len(docs_backend.client.calls) == 1
+
+
+def test_failed_write_with_unchanged_other_still_returns_document_failed(docs_backend):
+    payload = payload_for()
+    assert write_documents(payload, docs_backend)[1] is None
+    payload['documents'][1]['content_md'] = '# 测试会议\n\n改过的摘要\n'
+    docs_backend.client.fail = (
+        lambda **kwargs: OSError('storage boom')
+        if kwargs['Key'].endswith('_摘要.md') else None)
+    documents, code = write_documents(payload, docs_backend)
+    assert documents == [
+        {'kind': 'transcript', 'status': 'unchanged'},
+        {'kind': 'summary', 'status': 'failed'},
+    ]
+    assert code == 'delivery_sync_document_failed'
+    assert len(docs_backend.client.calls) == 3
+    assert docs_backend.client.calls[-1]['Key'].endswith('_摘要.md')
+
+
+def test_duplicate_filenames_fail_even_when_head_would_match(docs_backend):
+    payload = payload_for()
+    assert write_documents(payload, docs_backend)[1] is None
+    head_calls = len(docs_backend.client.head_calls)
+    puts = len(docs_backend.client.calls)
+    payload['documents'][1]['filename'] = payload['documents'][0]['filename']
+    payload['documents'][1]['content_md'] = payload['documents'][0]['content_md']
+    documents, code = write_documents(payload, docs_backend)
+    assert documents == [
+        {'kind': 'transcript', 'status': 'failed'},
+        {'kind': 'summary', 'status': 'failed'},
+    ]
+    assert code == 'delivery_sync_document_failed'
+    assert len(docs_backend.client.head_calls) == head_calls
+    assert len(docs_backend.client.calls) == puts
+
+
+def test_oversized_document_fails_even_when_head_would_match(docs_backend):
+    payload = payload_for(kinds=('summary',))
+    big = 'x' * (storage.MAX_DOCUMENT_BYTES + 1)
+    payload['documents'][0]['content_md'] = big
+    key = document_key(payload['date_dir'], payload['recording_uid'],
+                       payload['documents'][0]['filename'])
+    docs_backend.client.objects[key] = big.encode('utf-8')
+    documents, code = write_documents(payload, docs_backend)
+    assert documents == [{'kind': 'summary', 'status': 'failed'}]
+    assert code == 'delivery_sync_document_failed'
+    assert docs_backend.client.head_calls == []
+    assert docs_backend.client.calls == []
+
+
+@pytest.mark.parametrize('mutation', [
+    pytest.param({'filename': 'bad/name.md'}, id='bad-filename'),
+    pytest.param({'date_dir': '2026-02-30'}, id='bad-date-dir'),
+    pytest.param({'content_md': '   '}, id='blank-content'),
+    pytest.param({'kind': 'translation'}, id='bad-kind'),
+])
+def test_validation_failures_never_reach_head(docs_backend, mutation):
+    payload = payload_for(kinds=('transcript',))
+    if 'date_dir' in mutation:
+        payload.update(mutation)
+    else:
+        payload['documents'][0].update(mutation)
+    documents, code = write_documents(payload, docs_backend)
+    assert [doc['status'] for doc in documents] == ['failed']
+    assert code == 'delivery_sync_document_failed'
+    assert docs_backend.client.head_calls == []
+    assert docs_backend.client.calls == []
 
 
 def test_rename_keeps_old_objects_and_never_deletes(docs_backend):
@@ -367,6 +625,7 @@ def test_key_over_byte_limit_fails_without_write(docs_backend):
     documents, code = write_documents(payload, docs_backend)
     assert documents == [{'kind': 'transcript', 'status': 'failed'}]
     assert code == 'delivery_sync_document_failed'
+    assert docs_backend.client.head_calls == []
     assert docs_backend.client.calls == []
 
 

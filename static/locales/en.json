@@ -5267,14 +5267,17 @@
     "retryFailed": "Retry failed",
     "successCount": "Sent: {{count}}",
     "failedCount": "Failed: {{count}}",
+    "duplicateCount": "Already exists: {{count}}",
     "failedDocs": "Failed documents: {{kinds}}",
     "networkError": "Network error. Check your connection and try again.",
     "failed": "Sending to the delivery platform failed.",
+    "duplicateHint": "The same content already exists; it was not uploaded again.",
     "status": {
       "pending": "Waiting",
       "sending": "Sending",
       "success": "Sent",
-      "failed": "Failed"
+      "failed": "Failed",
+      "duplicate": "Do not upload again"
     },
     "kind": {
       "transcript": "Transcript",

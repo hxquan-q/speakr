@@ -5267,14 +5267,17 @@
     "retryFailed": "Atkārtot neizdevušos",
     "successCount": "Nosūtīti: {{count}}",
     "failedCount": "Neizdevās: {{count}}",
+    "duplicateCount": "Jau ir: {{count}}",
     "failedDocs": "Neizdevušies dokumenti: {{kinds}}",
     "networkError": "Tīkla kļūda. Pārbaudi savienojumu un mēģini vēlreiz.",
     "failed": "Sūtīšana uz piegādes platformu neizdevās.",
+    "duplicateHint": "Tāds pats saturs jau pastāv; tas netika nosūtīts vēlreiz.",
     "status": {
       "pending": "Gaida",
       "sending": "Sūta",
       "success": "Nosūtīts",
-      "failed": "Neizdevās"
+      "failed": "Neizdevās",
+      "duplicate": "Nesūtīt vēlreiz"
     },
     "kind": {
       "transcript": "Transkripcija",

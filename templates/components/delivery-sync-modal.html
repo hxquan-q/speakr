@@ -55,6 +55,10 @@
                                 <span class="pill-status" :class="deliverySyncStatusClass(item.status)"
                                       v-text="deliverySyncStatusLabel(item.status)"></span>
                             </div>
+                            <p v-if="item.status === 'duplicate'"
+                               class="t-meta mt-1"
+                               data-delivery-sync-duplicate-hint
+                               v-text="t('deliverySync.duplicateHint')"></p>
                             <p v-if="item.status === 'failed'"
                                class="t-meta mt-1 text-[var(--text-danger)] break-words"
                                role="alert"
@@ -79,6 +83,9 @@
                       v-text="t('deliverySync.successCount', { count: deliverySyncSuccessCount })"></span>
                 <span class="t-meta" data-delivery-sync-failed-count
                       v-text="t('deliverySync.failedCount', { count: deliverySyncFailedCount })"></span>
+                <span v-if="deliverySyncDuplicateCount > 0"
+                      class="t-meta" data-delivery-sync-duplicate-count
+                      v-text="t('deliverySync.duplicateCount', { count: deliverySyncDuplicateCount })"></span>
             </div>
             <div class="flex flex-wrap items-center gap-2 ml-auto">
                 <button v-if="deliverySyncPhase !== 'confirm' && deliverySyncHasFailed"

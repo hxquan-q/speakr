@@ -10,6 +10,7 @@ and retained old keys can be checked).  No network is used here.
 need and removes them afterwards (InternalShare included).
 """
 
+import hashlib
 import uuid
 from datetime import datetime
 from types import SimpleNamespace
@@ -43,14 +44,62 @@ def stub_recording(**overrides):
     return SimpleNamespace(**values)
 
 
+_UNSET = object()
+
+
 class FakeDocsClient:
-    """Records ``put_object`` calls and keeps the written objects in memory."""
+    """Records ``put_object``/``head_object`` calls and keeps objects in memory.
+
+    ``head_object`` mirrors S3/OSS: it returns the stored object's
+    ``ContentLength`` and MD5 ``ETag`` (quoted), or a 404 ``ClientError`` when
+    the key is absent.  Tests can turn it off (``head_enabled = False``), make
+    it raise (``head_error``) or replace its response (``head_response``) to
+    exercise the fallbacks.
+    """
 
     def __init__(self):
         self.calls = []
         self.objects = {}
         self.delete_calls = []
+        self.head_calls = []
         self.fail = None
+        self.head_enabled = True
+        self.head_error = None
+        self.head_response = _UNSET
+
+    @staticmethod
+    def _etag(body):
+        return '"%s"' % hashlib.md5(body).hexdigest()
+
+    @staticmethod
+    def _missing():
+        from botocore.exceptions import ClientError
+        return ClientError({
+            'Error': {'Code': '404', 'Message': 'Not Found'},
+            'ResponseMetadata': {'HTTPStatusCode': 404},
+        }, 'HeadObject')
+
+    def head_object(self, **kwargs):
+        self.head_calls.append(dict(kwargs))
+        if self.head_response is not _UNSET:
+            response = self.head_response
+            if isinstance(response, BaseException):
+                raise response
+            if callable(response):
+                response = response(**kwargs)
+            return response
+        if not self.head_enabled:
+            raise self._missing()
+        if self.head_error is not None:
+            error = (self.head_error(**kwargs) if callable(self.head_error)
+                     else self.head_error)
+            if error is not None:
+                raise error
+        key = kwargs.get('Key')
+        body = self.objects.get(key)
+        if body is None:
+            raise self._missing()
+        return {'ContentLength': len(body), 'ETag': self._etag(body)}
 
     def put_object(self, **kwargs):
         self.calls.append(dict(kwargs))
@@ -59,7 +108,7 @@ class FakeDocsClient:
             if exc is not None:
                 raise exc
         self.objects[kwargs['Key']] = kwargs['Body']
-        return {'ETag': '"fake-etag"'}
+        return {'ETag': self._etag(kwargs['Body'])}
 
     def delete_object(self, **kwargs):
         self.delete_calls.append(dict(kwargs))

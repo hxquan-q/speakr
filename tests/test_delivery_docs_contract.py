@@ -60,3 +60,33 @@ def test_storage_context_text_for_not_configured_and_document_failed():
     assert 'storage' in en['delivery_sync_document_failed'].lower()
     assert '对象存储' in zh['delivery_sync_not_configured']
     assert '存储' in zh['delivery_sync_document_failed']
+
+
+def _delivery_sync(locale_path):
+    return json.loads(locale_path.read_text(encoding='utf-8'))['deliverySync']
+
+
+def test_every_locale_has_duplicate_status_hint_and_count_placeholder():
+    locale_dir = ROOT / 'static' / 'locales'
+    paths = sorted(locale_dir.glob('*.json'))
+    assert len(paths) >= 8
+    en = _delivery_sync(locale_dir / 'en.json')
+    for path in paths:
+        delivery = _delivery_sync(path)
+        assert set(delivery) == set(en), path.name
+        assert set(delivery['status']) == set(en['status']), path.name
+        values = {
+            'status.duplicate': delivery['status'].get('duplicate'),
+            'duplicateHint': delivery.get('duplicateHint'),
+            'duplicateCount': delivery.get('duplicateCount'),
+        }
+        for key, value in values.items():
+            assert isinstance(value, str) and value.strip(), (path.name, key)
+        count = values['duplicateCount']
+        assert count.count('{{count}}') == 1, path.name
+        assert not re.search(r'(?<!\{)\{count\}(?!\})', count), path.name
+    zh = _delivery_sync(locale_dir / 'zh.json')
+    assert zh['status']['duplicate'] == '请勿重复上传'
+    assert '已存在相同内容' in zh['duplicateHint']
+    assert '{{count}}' in zh['duplicateCount']
+    assert en['status']['duplicate'] == 'Do not upload again'

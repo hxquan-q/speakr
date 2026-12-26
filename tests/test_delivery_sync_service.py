@@ -25,6 +25,10 @@ SAVED_BOTH = [
     {'kind': 'transcript', 'status': 'saved'},
     {'kind': 'summary', 'status': 'saved'},
 ]
+UNCHANGED_BOTH = [
+    {'kind': 'transcript', 'status': 'unchanged'},
+    {'kind': 'summary', 'status': 'unchanged'},
+]
 
 
 @pytest.fixture
@@ -168,6 +172,36 @@ def test_document_failed_result_keeps_documents(storage_env, ds_world):
         {'kind': 'transcript', 'status': 'saved'},
         {'kind': 'summary', 'status': 'failed'},
     ]
+
+
+def test_repeated_sync_reports_unchanged_with_ok_true_and_writes_changed_only(
+        storage_env, ds_world):
+    from src.database import db
+    w = ds_world
+    rec = w.recording()
+    results, error = sync_recordings(w.admin, [rec.id])
+    assert error is None
+    assert results[0]['ok'] is True
+    assert results[0]['documents'] == SAVED_BOTH
+    assert len(_put_keys(storage_env)) == 2
+
+    results, error = sync_recordings(w.admin, [rec.id])
+    assert error is None
+    assert results[0]['ok'] is True
+    assert 'code' not in results[0]
+    assert results[0]['documents'] == UNCHANGED_BOTH
+    assert len(_put_keys(storage_env)) == 2
+
+    rec.summary = '## 摘要\n\n更新后的摘要。\n'
+    db.session.commit()
+    results, error = sync_recordings(w.admin, [rec.id])
+    assert error is None
+    assert results[0]['ok'] is True
+    assert results[0]['documents'] == [
+        {'kind': 'transcript', 'status': 'unchanged'},
+        {'kind': 'summary', 'status': 'saved'},
+    ]
+    assert len(_put_keys(storage_env)) == 3
 
 
 def test_no_content_recording_fails_without_write(storage_env, ds_world):
