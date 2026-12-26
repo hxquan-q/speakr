@@ -64,6 +64,7 @@ from src.utils.mime import (served_media_mime, recording_media_response,
                             stale_media_redirect_response)
 from src.utils.search import text_contains, text_equals, transcript_contains
 from src.services.storage import get_storage_service
+from src.services.delivery_sync_documents import download_filename
 from src.services.recording_ingestion import ingest
 from src.services.recording_filters import (
     needs_transcription_condition,
@@ -234,14 +235,8 @@ def download_transcript_with_template(recording_id):
             ext = 'txt'
             content_type = 'text/plain; charset=utf-8'
 
-        # Create response
-        if is_diarized and template:
-            filename = f"{recording.title or 'transcript'}_{template.name}.{ext}"
-        elif is_diarized:
-            filename = f"{recording.title or 'transcript'}_formatted.{ext}"
-        else:
-            # Plain text transcription
-            filename = f"{recording.title or 'transcript'}.{ext}"
+        # Create response: the same naming rules as the delivery platform docs.
+        filename = download_filename(recording, 'transcript', ext)
         # Strip only what is illegal in a filename; keep non-ASCII titles intact
         # and advertise them through RFC 5987 filename* (same approach as the
         # summary/chat/notes downloads below).
@@ -305,8 +300,7 @@ def download_summary_word(recording_id):
             # a title heading, with in-app links made absolute.
             title = recording.title or 'Summary'
             body = f"# {title}\n\n{absolutize_markdown_links(recording.summary.strip(), link_base_url())}\n"
-            filename = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '', f"summary-{recording.title or recording_id}.md")
-            filename = re.sub(r'\s+', ' ', filename).strip()
+            filename = download_filename(recording, 'summary', 'md')
             return markdown_attachment_response(body, filename, f'summary-{recording_id}.md')
 
         doc = _recording_docx(recording, 'Summary', _recording_docx_metadata(recording))
@@ -314,7 +308,7 @@ def download_summary_word(recording_id):
         # Process markdown content using the helper function
         process_markdown_to_docx(doc, recording.summary, link_base_url())
 
-        filename = _recording_docx_filename(recording, 'summary', recording_id)
+        filename = download_filename(recording, 'summary', 'docx')
         return docx_attachment_response(doc, filename, f'download-{recording_id}.docx')
 
     except Exception as e:
@@ -1333,11 +1327,11 @@ def index(recording_id=None, label_name=None):
         current_user.is_authenticated and current_user.is_admin
         and _oss_config.enabled)
     # The delivery platform sync button: admins only, while the feature is on.
-    # An incomplete connection still shows the button; sending then explains
-    # the configuration problem (delivery_sync_not_configured).
-    from src.services import delivery_platform_client as _delivery_client
+    # A missing object storage backend still shows the button; sending then
+    # explains the configuration problem (delivery_sync_not_configured).
+    from src.services import delivery_docs_storage as _delivery_docs
     _delivery_enabled = (current_user.is_authenticated
-                         and _delivery_client.load_config().enabled)
+                         and _delivery_docs.load_config().enabled)
     show_delivery_sync_button = bool(
         current_user.is_authenticated and current_user.is_admin and _delivery_enabled)
 

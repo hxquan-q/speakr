@@ -48,8 +48,10 @@ import uuid
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Optional
 from unittest.mock import patch
+from urllib.parse import quote, unquote
 
 import pytest
 
@@ -159,7 +161,8 @@ def make_user():
 def make_recording(user, *, status="COMPLETED", transcription="hello world this is a transcript",
                    audio_path="local://covrec/audio.mp3", title="rec",
                    summary="a summary", original_filename="audio.mp3",
-                   mime_type="audio/mpeg", folder_id=None, participants=None):
+                   mime_type="audio/mpeg", folder_id=None, participants=None,
+                   meeting_date=None):
     rec = Recording(
         audio_path=audio_path,
         original_filename=original_filename,
@@ -171,6 +174,7 @@ def make_recording(user, *, status="COMPLETED", transcription="hello world this 
         user_id=user.id,
         mime_type=mime_type,
         folder_id=folder_id,
+        meeting_date=meeting_date,
     )
     db.session.add(rec)
     db.session.commit()
@@ -1668,16 +1672,19 @@ def test_download_transcript_plain_text_returned_verbatim(owner):
 
 def test_download_transcript_diarized_no_template_basic_format(owner):
     """A diarized transcript with no template uses the basic `[speaker]: text`
-    format and a `_formatted` filename.
+    format and the unified `<title>_<date>_原文.txt` filename.
 
     MUTATION-VERIFIED: line 226 (`is_diarized = True`) or line 232 flips send the
     JSON list down the plain-text branch (raw JSON returned), failing the body
     assertion; line 193 (`if not template`) flipped dereferences None.template
-    -> 500; line 266/268 filename branch flip drops `_formatted`.
+    -> 500; the old filename branches would reintroduce `_formatted` or a
+    template suffix.
     """
     with _db():
         u = db.session.get(User, owner)
-        rid = make_recording(u, transcription=_diarized_json(), title="diar-basic").id
+        u.timezone = "UTC"
+        rid = make_recording(u, transcription=_diarized_json(), title="diar-basic",
+                             meeting_date=datetime(2026, 12, 24, 6, 0)).id
 
     c = new_client()
     login(c, owner)
@@ -1688,13 +1695,17 @@ def test_download_transcript_diarized_no_template_basic_format(owner):
     assert "[Alice]: Hello there" in body
     assert "[Bob]: Hi back" in body
     assert '"sentence"' not in body  # raw JSON would contain this key
-    assert "_formatted" in resp.headers.get("Content-Disposition", "")
+    cd = resp.headers.get("Content-Disposition", "")
+    expected = "diar-basic_2026-12-24_原文.txt"
+    assert f'filename="transcript-{rid}.txt"' in cd
+    assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
+    assert "_formatted" not in cd
 
 
 def test_download_transcript_diarized_uses_default_template(owner):
     """Without an explicit template_id, the user's *default* template is chosen
-    (lines 187-189) and used to format (line 196), and its name lands in the
-    filename (line 266).
+    (line 187-189) and used to format (line 196); the filename uses the unified
+    `<title>_<date>_原文.txt` form and no longer contains the template name.
 
     MUTATION-VERIFIED: line 189 `is_default=True` -> `is_default=False` selects the
     non-default template ("OTH ..."), failing the "DEF ..." body assertion; line 193
@@ -1702,11 +1713,13 @@ def test_download_transcript_diarized_uses_default_template(owner):
     """
     with _db():
         u = db.session.get(User, owner)
+        u.timezone = "UTC"
         _make_template(u, name="OtherTmpl", template="OTH {{speaker}}={{text}}",
                        is_default=False)
         _make_template(u, name="DefaultTmpl", template="DEF {{speaker}}={{text}}",
                        is_default=True)
-        rid = make_recording(u, transcription=_diarized_json(), title="diar-tmpl").id
+        rid = make_recording(u, transcription=_diarized_json(), title="diar-tmpl",
+                             meeting_date=datetime(2026, 12, 24, 6, 0)).id
 
     c = new_client()
     login(c, owner)
@@ -1716,8 +1729,12 @@ def test_download_transcript_diarized_uses_default_template(owner):
     assert "DEF Alice=Hello there" in body
     assert "DEF Bob=Hi back" in body
     assert "OTH " not in body
-    # is_diarized and template -> filename embeds the template name (line 266/267).
-    assert "DefaultTmpl" in resp.headers.get("Content-Disposition", "")
+    cd = resp.headers.get("Content-Disposition", "")
+    expected = "diar-tmpl_2026-12-24_原文.txt"
+    assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
+    assert "DefaultTmpl" not in cd
+    assert "OtherTmpl" not in cd
+    assert "_formatted" not in cd
 
 
 def test_download_transcript_explicit_template_id(owner):
@@ -1743,19 +1760,24 @@ def test_download_transcript_explicit_template_id(owner):
 
 # --- /download/transcript : filename encoding ----------------------------- #
 
-def test_download_transcript_ascii_title_plain_filename(owner):
-    """An ASCII title is sent as a plain `filename=` parameter, unchanged."""
+def test_download_transcript_ascii_title_unified_filename_uses_rfc5987(owner):
+    """The unified name keeps an ASCII title but adds the Chinese 原文 label, so
+    the header carries the ASCII fallback and the RFC 5987 name."""
     with _db():
         u = db.session.get(User, owner)
-        rid = make_recording(u, transcription="body", title="Weekly sync").id
+        u.timezone = "UTC"
+        rid = make_recording(u, transcription="body", title="Weekly sync",
+                             meeting_date=datetime(2026, 12, 24, 6, 0)).id
 
     c = new_client()
     login(c, owner)
     resp = c.get(f"/recording/{rid}/download/transcript")
     assert resp.status_code == 200
     cd = resp.headers["Content-Disposition"]
-    assert 'filename="Weekly sync.txt"' in cd
-    assert "filename*" not in cd
+    expected = "Weekly sync_2026-12-24_原文.txt"
+    assert f'filename="transcript-{rid}.txt"' in cd
+    assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
+    assert 'filename="Weekly sync.txt"' not in cd
 
 
 def test_download_transcript_unicode_title_uses_rfc5987(owner):
@@ -1765,12 +1787,12 @@ def test_download_transcript_unicode_title_uses_rfc5987(owner):
     `re.sub(r'[^a-zA-Z0-9_\\-\\.]', '_', filename)`, which turned a Cyrillic (or
     Chinese, Greek, accented Latin) title into a row of underscores.
     """
-    from urllib.parse import unquote
-
     title = "Внутренний созвон"
     with _db():
         u = db.session.get(User, owner)
-        rid = make_recording(u, transcription="body", title=title).id
+        u.timezone = "UTC"
+        rid = make_recording(u, transcription="body", title=title,
+                             meeting_date=datetime(2026, 12, 24, 6, 0)).id
 
     c = new_client()
     login(c, owner)
@@ -1781,8 +1803,9 @@ def test_download_transcript_unicode_title_uses_rfc5987(owner):
     assert f'filename="transcript-{rid}.txt"' in cd
     # The real name rides along percent-encoded, and decodes back verbatim.
     marker = "filename*=UTF-8''"
+    expected = f"{title}_2026-12-24_原文.txt"
     assert marker in cd
-    assert unquote(cd.split(marker, 1)[1]) == f"{title}.txt"
+    assert unquote(cd.split(marker, 1)[1]) == expected
     assert "___" not in cd
 
 
@@ -1790,14 +1813,19 @@ def test_download_transcript_strips_path_illegal_characters(owner):
     """Characters illegal in a filename are dropped, the rest is kept."""
     with _db():
         u = db.session.get(User, owner)
-        rid = make_recording(u, transcription="body", title='a/b:c"d|e?f*g').id
+        u.timezone = "UTC"
+        rid = make_recording(u, transcription="body", title='a/b:c"d|e?f*g',
+                             meeting_date=datetime(2026, 12, 24, 6, 0)).id
 
     c = new_client()
     login(c, owner)
     resp = c.get(f"/recording/{rid}/download/transcript")
     assert resp.status_code == 200
     cd = resp.headers["Content-Disposition"]
-    assert 'filename="abcdefg.txt"' in cd
+    expected = "abcdefg_2026-12-24_原文.txt"
+    assert f'filename="transcript-{rid}.txt"' in cd
+    assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
+    assert 'filename="abcdefg.txt"' not in cd
 
 
 # --- /download/summary : content-presence guard (line 303) ---------------- #
@@ -1842,7 +1870,10 @@ def test_download_summary_markdown(owner):
     """?format=md returns the stored Markdown under a title heading (#584)."""
     with _db():
         u = db.session.get(User, owner)
-        rec = make_recording(u, summary="## Points\n\n- See [the moment](/recordings/7?t=12)\n- [Docs](https://example.com/x)")
+        u.timezone = "UTC"
+        rec = make_recording(
+            u, summary="## Points\n\n- See [the moment](/recordings/7?t=12)\n- [Docs](https://example.com/x)",
+            meeting_date=datetime(2026, 12, 24, 6, 0))
         rec.title = "Weekly sync"
         db.session.commit()
         rid = rec.id
@@ -1852,7 +1883,11 @@ def test_download_summary_markdown(owner):
     resp = c.get(f"/recording/{rid}/download/summary?format=md")
     assert resp.status_code == 200
     assert resp.headers["Content-Type"].startswith("text/markdown")
-    assert 'filename="summary-Weekly sync.md"' in resp.headers["Content-Disposition"]
+    cd = resp.headers["Content-Disposition"]
+    expected = "Weekly sync_2026-12-24_摘要.md"
+    assert f'filename="summary-{rid}.md"' in cd
+    assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
+    assert "summary-Weekly sync.md" not in cd
     body = resp.get_data(as_text=True)
     assert body.startswith("# Weekly sync\n\n## Points\n")
     assert "](http://localhost/recordings/7?t=12)" in body or "/recordings/7?t=12)" in body
@@ -1863,7 +1898,9 @@ def test_download_summary_markdown(owner):
 def test_download_summary_markdown_non_ascii_title(owner):
     with _db():
         u = db.session.get(User, owner)
-        rec = make_recording(u, summary="Короткое резюме встречи.")
+        u.timezone = "UTC"
+        rec = make_recording(u, summary="Короткое резюме встречи.",
+                             meeting_date=datetime(2026, 12, 24, 6, 0))
         rec.title = "Встреча"
         db.session.commit()
         rid = rec.id
@@ -1873,8 +1910,10 @@ def test_download_summary_markdown_non_ascii_title(owner):
     resp = c.get(f"/recording/{rid}/download/summary?format=md")
     assert resp.status_code == 200
     cd = resp.headers["Content-Disposition"]
+    expected = "Встреча_2026-12-24_摘要.md"
     assert f'filename="summary-{rid}.md"' in cd
-    assert "filename*=UTF-8''summary-%D0%92" in cd
+    assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
+    assert "filename*=UTF-8''summary-" not in cd
 
 
 def test_absolutize_markdown_links_leaves_other_targets():

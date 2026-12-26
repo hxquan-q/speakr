@@ -15,7 +15,9 @@ import os
 import sys
 import uuid
 from contextlib import contextmanager
+from datetime import datetime
 from unittest.mock import patch, MagicMock
+from urllib.parse import quote
 
 import pytest
 
@@ -93,14 +95,20 @@ def _mk_recording(user, **kwargs):
 def test_transcript_download_markdown_format():
     with app.app_context():
         user = _mk_user()
-        rec = _mk_recording(user, title="Weekly Sync", transcription="Alice: hello\nBob: hi")
+        user.timezone = "UTC"
+        rec = _mk_recording(user, title="Weekly Sync", transcription="Alice: hello\nBob: hi",
+                            meeting_date=datetime(2026, 12, 24, 6, 0))
+        db.session.commit()
         client = app.test_client()
         _login(client, user)
 
         resp = client.get(f"/recording/{rec.id}/download/transcript?format=md")
         assert resp.status_code == 200
         assert resp.headers["Content-Type"].startswith("text/markdown")
-        assert resp.headers["Content-Disposition"].endswith('.md"')
+        cd = resp.headers["Content-Disposition"]
+        expected = "Weekly Sync_2026-12-24_原文.md"
+        assert f'filename="transcript-{rec.id}.md"' in cd
+        assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
         body = resp.get_data(as_text=True)
         assert body.startswith("# Weekly Sync")
         assert "Alice: hello" in body
@@ -109,14 +117,20 @@ def test_transcript_download_markdown_format():
 def test_transcript_download_txt_default_unchanged():
     with app.app_context():
         user = _mk_user()
-        rec = _mk_recording(user, title="Plain One", transcription="just some text")
+        user.timezone = "UTC"
+        rec = _mk_recording(user, title="Plain One", transcription="just some text",
+                            meeting_date=datetime(2026, 12, 24, 6, 0))
+        db.session.commit()
         client = app.test_client()
         _login(client, user)
 
         resp = client.get(f"/recording/{rec.id}/download/transcript")
         assert resp.status_code == 200
         assert resp.headers["Content-Type"].startswith("text/plain")
-        assert resp.headers["Content-Disposition"].endswith('.txt"')
+        cd = resp.headers["Content-Disposition"]
+        expected = "Plain One_2026-12-24_原文.txt"
+        assert f'filename="transcript-{rec.id}.txt"' in cd
+        assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
         body = resp.get_data(as_text=True)
         # No markdown heading injected in txt mode
         assert not body.startswith("# ")

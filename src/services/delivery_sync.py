@@ -1,8 +1,9 @@
-"""Sync recordings' Markdown documents to the delivery platform.
+"""Write recordings' Markdown documents to object storage for the delivery platform.
 
 The work is driven by an administrator's request: each recording is checked
-for VIEW access, built into a payload and sent to the platform one by one.
-No local sync state is kept; the platform's idempotency handles repeats.
+for VIEW access, built into payload documents and written to the S3/OSS bucket
+under ``recordings-docs/`` one recording at a time.  No local sync state is
+kept; writing the same object key again overwrites it.
 Every attempt writes a ``recording.delivery_synced`` audit event whose
 details hold only the document count and a stable code.
 """
@@ -13,7 +14,7 @@ from src.database import db
 from src.models import Recording
 from src.services import (
     audit,
-    delivery_platform_client,
+    delivery_docs_storage,
     delivery_sync_documents,
     recording_access,
 )
@@ -29,12 +30,13 @@ def sync_recordings(user, recording_ids):
     Each result is ``{'recording_id', 'ok', ...}`` in the order requested.
     One recording failing never stops the others.
     """
-    config = delivery_platform_client.load_config()
+    config = delivery_docs_storage.load_config()
     if not config.enabled:
         return None, 'delivery_sync_disabled'
-    if config.config_error:
-        return None, config.config_error
-    results = [_sync_one(config, user, recording_id) for recording_id in recording_ids]
+    backend = delivery_docs_storage.storage_backend()
+    if backend is None:
+        return None, 'delivery_sync_not_configured'
+    results = [_sync_one(backend, user, recording_id) for recording_id in recording_ids]
     return results, None
 
 
@@ -62,7 +64,7 @@ def _finish(recording, recording_id, count, ok, code, documents=None):
     return result
 
 
-def _sync_one(config, user, recording_id):
+def _sync_one(backend, user, recording_id):
     recording = None
     count = 0
     try:
@@ -73,9 +75,9 @@ def _sync_one(config, user, recording_id):
         if error_code:
             return _finish(recording, recording_id, 0, False, error_code)
         count = len(payload['documents'])
-        ok, data, code = delivery_platform_client.send_documents(config, payload)
-        documents = data.get('documents') if data else None
-        return _finish(recording, recording_id, count, ok, code, documents=documents)
+        documents, code = delivery_docs_storage.write_documents(payload, backend)
+        return _finish(recording, recording_id, count, code is None, code,
+                       documents=documents)
     except Exception as exc:
         db.session.rollback()
         logger.error('Delivery sync failed for recording %s: %s',

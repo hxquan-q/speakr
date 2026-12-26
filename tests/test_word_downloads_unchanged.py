@@ -269,7 +269,12 @@ def test_non_ascii_filename_logs_rfc2231_header_at_debug_only(recordings, kind, 
     with caplog.at_level(logging.DEBUG):
         resp = _download(user_id, ids["japanese"], kind)
     header = resp.headers["Content-Disposition"]
-    line = f"RFC2231 file name: Original='{kind}-週次会議.docx', Header='{header}'"
+    original = {
+        "summary": "週次会議_2026-03-03_佐藤、鈴木_摘要.docx",
+        "notes": "notes-週次会議.docx",
+        "chat": "chat-週次会議.docx",
+    }[kind]
+    line = f"RFC2231 file name: Original='{original}', Header='{header}'"
     assert [r.levelno for r in caplog.records if r.getMessage() == line] == [logging.DEBUG]
     assert not any("週次会議" in r.getMessage() for r in caplog.records if r.levelno >= logging.INFO)
 
@@ -295,7 +300,8 @@ def test_rfc2231_failure_falls_back_to_recording_id(recordings, kind):
 # Re-recorded when the downloads moved to one font and style spacing.
 EXPECTED = {'summary-ascii': {'status': 200,
                    'content_type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                   'disposition': 'attachment; filename="summary-Weekly-Sync.docx"',
+                   'disposition': ("attachment; filename*=utf-8''"
+                                   "Weekly%20Sync_2026-03-03_Ada%E3%80%81Lin_%E6%91%98%E8%A6%81.docx"),
                    'paragraphs': [['Title',
                                    'Summary: Weekly Sync',
                                    [['Summary: Weekly Sync', None, None, None, None]]],
@@ -354,8 +360,10 @@ EXPECTED = {'summary-ascii': {'status': 200,
                                 [['Normal', '予算', [['予算', None, None, None, None]]]]]]]},
  'summary-japanese': {'status': 200,
                       'content_type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                      'disposition': 'attachment; '
-                                     "filename*=utf-8''summary-%E9%80%B1%E6%AC%A1%E4%BC%9A%E8%AD%B0.docx",
+                      'disposition': ('attachment; filename*=utf-8\'\''
+                                     '%E9%80%B1%E6%AC%A1%E4%BC%9A%E8%AD%B0_2026-03-03_'
+                                     '%E4%BD%90%E8%97%A4%E3%80%81%E9%88%B4%E6%9C%A8_'
+                                     '%E6%91%98%E8%A6%81.docx'),
                       'paragraphs': [['Title', 'Summary: 週次会議', [['Summary: 週次会議', None, None, None, None]]],
                                      ['Normal',
                                       'Uploaded: 2026-03-04 09:30',

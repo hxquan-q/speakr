@@ -8,7 +8,9 @@ import json
 import os
 import secrets
 import sys
+from datetime import datetime
 from functools import partial
+from urllib.parse import quote
 
 import pytest
 
@@ -120,7 +122,8 @@ def test_header_with_no_segments():
 def world():
     with app.app_context():
         s = secrets.token_hex(4)
-        owner = User(username=f"thv_{s}", email=f"thv_{s}@local.test", password="x")
+        owner = User(username=f"thv_{s}", email=f"thv_{s}@local.test", password="x",
+                     timezone="UTC")
         other = User(username=f"thv2_{s}", email=f"thv2_{s}@local.test", password="x")
         db.session.add_all([owner, other])
         db.session.commit()
@@ -132,12 +135,15 @@ def world():
                                      header="THEIRS", is_default=True)
         diarized = Recording(user_id=owner.id, title="Weekly", status="COMPLETED", original_filename="a.wav",
                              transcription=json.dumps(SEGMENTS), transcription_translation=json.dumps(TRANSLATED),
-                             transcription_translation_language="Spanish")
+                             transcription_translation_language="Spanish",
+                             meeting_date=datetime(2026, 12, 24, 6, 0))
         untranslated = Recording(user_id=owner.id, title="Solo", status="COMPLETED", original_filename="b.wav",
-                                 transcription=json.dumps(SEGMENTS))
+                                 transcription=json.dumps(SEGMENTS),
+                                 meeting_date=datetime(2026, 12, 24, 6, 0))
         plain_rec = Recording(user_id=owner.id, title="Plain", status="COMPLETED", original_filename="c.wav",
                               transcription="Just words.", transcription_translation="Solo palabras.",
-                              transcription_translation_language="Spanish")
+                              transcription_translation_language="Spanish",
+                              meeting_date=datetime(2026, 12, 24, 6, 0))
         token = f"tok-{secrets.token_urlsafe(16)}"
         db.session.add_all([vtt, plain, foreign, diarized, untranslated, plain_rec,
                             APIToken(user_id=owner.id, token_hash=hash_token(token), name="thv")])
@@ -187,7 +193,11 @@ def test_download_txt_with_header(world):
     resp = _client(world["owner"]).get(f"/recording/{world['rec']}/download/transcript?template_id={world['vtt']}")
     assert resp.status_code == 200
     assert resp.data.decode() == "WEBVTT\n\n" + VTT_BODY
-    assert 'filename="Weekly_WebVTT.txt"' in resp.headers["Content-Disposition"]
+    cd = resp.headers["Content-Disposition"]
+    expected = "Weekly_2026-12-24_原文.txt"
+    assert f'filename="transcript-{world["rec"]}.txt"' in cd
+    assert ("filename*=UTF-8''" + quote(expected, safe="")) in cd
+    assert "WebVTT" not in cd
 
 
 def test_download_md_puts_the_title_heading_before_the_header(world):

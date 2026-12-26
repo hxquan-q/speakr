@@ -21,7 +21,7 @@ export function useDeliverySync({ csrfToken }) {
     const showDeliverySyncModal = ref(false);
     const deliverySyncPhase = ref('confirm'); // confirm | running | done
     const deliverySyncBusy = ref(false);
-    // { id, title, status: 'pending'|'sending'|'success'|'failed', code, message, failedKinds }
+    // { id, title, status: 'pending'|'sending'|'success'|'duplicate'|'failed', code, message, failedKinds }
     const deliverySyncItems = ref([]);
 
     // Bumped when a run starts and when the dialog opens again, so a request
@@ -52,6 +52,7 @@ export function useDeliverySync({ csrfToken }) {
         if (status === 'pending') return t('deliverySync.status.pending');
         if (status === 'sending') return t('deliverySync.status.sending');
         if (status === 'success') return t('deliverySync.status.success');
+        if (status === 'duplicate') return t('deliverySync.status.duplicate');
         if (status === 'failed') return t('deliverySync.status.failed');
         return '';
     };
@@ -59,6 +60,7 @@ export function useDeliverySync({ csrfToken }) {
     const deliverySyncStatusClass = (status) => {
         if (status === 'sending') return 'pill-status--processing';
         if (status === 'success') return 'pill-status--success';
+        if (status === 'duplicate') return 'pill-status--processing';
         if (status === 'failed') return 'pill-status--danger';
         return 'pill-status--pending';
     };
@@ -99,6 +101,8 @@ export function useDeliverySync({ csrfToken }) {
         deliverySyncItems.value.filter(item => item.status === 'success').length);
     const deliverySyncFailedCount = computed(() =>
         deliverySyncItems.value.filter(item => item.status === 'failed').length);
+    const deliverySyncDuplicateCount = computed(() =>
+        deliverySyncItems.value.filter(item => item.status === 'duplicate').length);
     const deliverySyncHasFailed = computed(() => deliverySyncFailedCount.value > 0);
     const deliverySyncConfirmEnabled = computed(() =>
         !deliverySyncBusy.value && deliverySyncPhase.value === 'confirm'
@@ -106,9 +110,13 @@ export function useDeliverySync({ csrfToken }) {
 
     // ---- sending ------------------------------------------------------------
 
+    const allDocumentsUnchanged = (result) =>
+        Array.isArray(result.documents) && result.documents.length > 0
+        && result.documents.every(doc => doc && doc.status === 'unchanged');
+
     const applyResult = (item, result) => {
         if (result && result.ok) {
-            item.status = 'success';
+            item.status = allDocumentsUnchanged(result) ? 'duplicate' : 'success';
             item.code = '';
             item.message = '';
             item.failedKinds = [];
@@ -214,6 +222,7 @@ export function useDeliverySync({ csrfToken }) {
         deliverySyncSelectedCount,
         deliverySyncSuccessCount,
         deliverySyncFailedCount,
+        deliverySyncDuplicateCount,
         deliverySyncHasFailed,
         deliverySyncConfirmEnabled,
         deliverySyncStatusLabel,

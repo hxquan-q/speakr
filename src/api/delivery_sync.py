@@ -1,10 +1,10 @@
-"""Admin API for sending recordings to the delivery platform.
+"""Admin API for writing recordings' documents for the delivery platform.
 
 ``POST /admin/delivery-sync/send`` takes ``{"recording_ids": [...]}`` and
 processes up to 50 recordings in order.  The service checks the feature
-switch and configuration first (503 when off or unusable), then each
-recording's VIEW access and content are handled independently, so a failed
-recording does not stop the others.
+switch and the object storage backend first (503 when off or not configured),
+then each recording's VIEW access and content are handled independently, so a
+failed recording does not stop the others.
 """
 
 from flask import Blueprint, current_app, jsonify, request
@@ -20,7 +20,7 @@ delivery_sync_bp = Blueprint('delivery_sync', __name__)
 @delivery_sync_bp.route('/admin/delivery-sync/send', methods=['POST'])
 @login_required
 def send_recordings():
-    """Send the selected recordings to the delivery platform (admin only)."""
+    """Write the selected recordings' documents for the delivery platform (admin only)."""
     if not current_user.is_admin:
         return jsonify(api_error('admin_required')), 403
     data, body_error = json_object_body()
@@ -53,12 +53,6 @@ _MESSAGES = {
         'delivery_sync_too_many_ids', max=r.get('max')),
     'delivery_sync_recording_not_found': lambda r: api_error('delivery_sync_recording_not_found'),
     'delivery_sync_no_content': lambda r: api_error('delivery_sync_no_content'),
-    'delivery_sync_document_too_large': lambda r: api_error('delivery_sync_document_too_large'),
-    'delivery_sync_timeout': lambda r: api_error('delivery_sync_timeout'),
-    'delivery_sync_connection_failed': lambda r: api_error('delivery_sync_connection_failed'),
-    'delivery_sync_auth_failed': lambda r: api_error('delivery_sync_auth_failed'),
-    'delivery_sync_platform_rejected': lambda r: api_error('delivery_sync_platform_rejected'),
-    'delivery_sync_platform_error': lambda r: api_error('delivery_sync_platform_error'),
     'delivery_sync_document_failed': lambda r: api_error('delivery_sync_document_failed'),
     'delivery_sync_failed': lambda r: api_error('delivery_sync_failed'),
 }

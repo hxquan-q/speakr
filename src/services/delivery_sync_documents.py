@@ -1,8 +1,8 @@
-"""The delivery platform payload: metadata, documents and file names.
+"""The delivery platform documents: metadata, bodies and file names.
 
-Only the recording's original transcript and LLM summary are sent (never a
-translation).  The payload carries a stable recording_uid (the platform's
-idempotency identity) and a date_dir; both are derived without touching S3.
+Only the recording's original transcript and LLM summary are used (never a
+translation).  The payload carries a stable recording_uid and a date_dir; both
+are derived without touching S3.
 """
 
 import re
@@ -14,7 +14,6 @@ from src.services.document import absolutize_markdown_links, link_base_url
 from src.utils.error_formatting import is_transcription_error
 from src.utils.timezones import to_user_local
 
-MAX_DOCUMENT_BYTES = 1_048_576
 MAX_FILENAME_CHARS = 180
 FIXED_EPOCH_UID = '19700101T000000000000Z'
 _LABELS = {'transcript': '原文', 'summary': '摘要'}
@@ -146,8 +145,8 @@ def _truncate_title(title, recording_id, limit):
     return trimmed or f'Recording {recording_id}'
 
 
-def _document_filename(title, date_str, names, label, recording_id):
-    """<title>_<date>_<people>_<label>.md, at most 180 characters."""
+def _document_stem(title, date_str, names, label, recording_id):
+    """<title>_<date>_<people>_<label> sized so the .md form is at most 180."""
     safe_title = _safe_segment(title) or f'Recording {recording_id}'
     people = ''
     if names:
@@ -167,7 +166,20 @@ def _document_filename(title, date_str, names, label, recording_id):
     if people:
         parts.append(people)
     parts.append(label)
-    return '_'.join(parts) + '.md'
+    return '_'.join(parts)
+
+
+def _document_filename(title, date_str, names, label, recording_id):
+    """<title>_<date>_<people>_<label>.md, at most 180 characters."""
+    return _document_stem(title, date_str, names, label, recording_id) + '.md'
+
+
+def download_filename(recording, kind, ext='md'):
+    """<title>_<date>_<people>_<label>.<ext> with the platform naming rules."""
+    stem = _document_stem(
+        recording.title, _owner_local_date(recording),
+        _people_names(_participants(recording)), _LABELS[kind], recording.id)
+    return f'{stem}.{ext}'
 
 
 def _document(recording, kind, content_md, raw_title, date_str, names):
@@ -200,8 +212,6 @@ def build_payload(recording):
                                    recording.title, date_str, names))
     if not documents:
         return None, 'delivery_sync_no_content'
-    if any(len(doc['content_md'].encode('utf-8')) > MAX_DOCUMENT_BYTES for doc in documents):
-        return None, 'delivery_sync_document_too_large'
     payload = {
         'source': 'speakr',
         'recording_id': recording.id,

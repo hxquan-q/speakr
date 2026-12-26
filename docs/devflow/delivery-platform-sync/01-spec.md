@@ -131,3 +131,73 @@
 
 ## 门禁
 CP1：请用户逐条确认 AC、范围边界、风险标记、standard 档位，以及开发基线处理方式与是否沉淀 `CONSTRAINTS.md`。确认后才进入 design（02-plan + 03-tickets + CP2）。
+
+---
+
+# 方案变更（2026-12-26）：改为直写对象存储，平台只读（取代 HTTP 发送）
+
+**来由**：用户经平台侧监工转达（原话：「直接让spark传文档到oss 的recordings docs目录里面 然后让平台读取 oss目录就行了」「同意吧 但是spark上传文档的目录你要和他说清楚」）：Speakr 不再调用交付平台 HTTP API，而是把原文/摘要 Markdown 直接写入 Speakr 当前使用的同一对象存储桶（与录音存储同一存储后端）的固定前缀，交付平台只读取该前缀。本页为完整替换规格；原 01-spec 中与「调用平台 HTTP 接收接口」相关的条款（AC-2/AC-3/AC-4 中响应字段/HTTP 错误映射/HTTP 配置/超时等及 AC-8 的 HTTP 三项 env）由本页取代，其余入口、权限、弹窗、文档生成、OSS 导入日期目录等不变。
+
+## 目录与对象 key 规则
+- key 结构固定：`recordings-docs/<date_dir>/<recording_uid>/<filename>`。
+- 根前缀固定为桶顶层 `recordings-docs/`；不得放到 `recordings/` 下，不得拼接存储前缀配置（如 `FILE_STORAGE_KEY_PREFIX`）。
+- `date_dir`：真实日期 `YYYY-MM-DD`，沿用既有 `delivery_sync_documents.build_payload` 的计算结果。
+- `recording_uid`：格式不变 `r<id>-<created_at UTC YYYYMMDDTHHMMSSffffffZ>`，校验正则 `^r\d+-\d{8}T\d{12}Z$`。
+- `filename`：命名规则不变（`<标题>_<日期>_<人物>_原文.md` / `<标题>_<日期>_<人物>_摘要.md`，保留既有清洗/空标题兜底 `Recording <id>`）；单段文件名，不含 `/`、`\`、控制字符，以 `.md` 结尾，长度 ≤255 字符；原文与摘要两份文件名互不相同。
+- key 用原始中文生成，不手工 percent-encode（编码与签名交给 SDK）。
+- 生成与校验由同一个函数完成：最终 key 必须以 `recordings-docs/` 开头且 UTF-8 字节数 ≤1023；任一项校验失败 → 该文档标记 failed，不发起写入。
+
+## 写入要求
+- 使用存储后端现有 boto3 客户端直接 `put_object`（`Bucket` 为后端 bucket，`Key` 为上述 key，`Body` 为 UTF-8 正文）；不使用 `upload_fileobj`/分片上传（避免 `aws-chunked` 不被兼容对象存储接受）。
+- `ContentType` 固定 `text/markdown; charset=utf-8`；不设置公开 ACL；沿用后端 https endpoint 与既有凭据（不新增凭据配置）。
+- 单文档正文 ≤1 MiB；超过则仅该文档 failed，不截断上传。（>512 KiB 时平台预览截断、下载完整，属平台读取侧行为，Speakr 不截断。）
+- 重复同步覆盖同一 key（`put_object` 覆盖）；改名后旧名对象保留，不执行任何删除。
+- 原文、摘要两份独立写入，一份失败不影响另一份继续写；只在 `recordings-docs/` 前缀写入，不写/不改 `recordings/` 或其他前缀。
+- 日志不得包含文件名、正文或对象 key；沿用既有敏感信息脱敏约束。boto3 `ClientError` 失败日志额外记录 OSS 错误码（`Response.Error.Code`）与 HTTP 状态码（`ResponseMetadata.HTTPStatusCode`）两个值，便于区分 403 AccessDenied；不记 message、桶名、RequestId 或地址。
+
+## 配置与开关
+- 仅保留总开关 `DELIVERY_PLATFORM_ENABLED`；移除 HTTP 专用配置 `DELIVERY_PLATFORM_BASE_URL`、`DELIVERY_PLATFORM_API_KEY`、`DELIVERY_PLATFORM_TIMEOUT_SECONDS`（代码、`config/env.example`、`secret_env` 名单、`conftest.py` 及 locale 文案同步清理；不新增其他 env）。
+- 「未配置」判定改为对象存储后端是否可用：与 OSS 导入功能同一方式，取 `get_storage_service().s3` 并确认 bucket 可用；不可用 → `delivery_sync_not_configured`。总开关关闭 → `delivery_sync_disabled`。
+
+## API 与错误码
+- `POST /admin/delivery-sync/send` 路径、请求体、权限/CSRF/逐条校验/批量上限、`{"results":[...]}` 响应结构不变：每条含 `recording_id`、`ok`；成功项含 `documents: [{kind, status}]`（每份写入结果）；失败项含稳定 `code` 与本地化 `error`，文档级失败时保留 `documents` 逐文档 `kind`/`status`（`saved`|`failed`）；结果顺序与请求一致。不再有 HTTP 平台响应体校验/映射。
+- 仅保留 8 个错误码：`disabled`、`not_configured`、`invalid_ids`、`too_many_ids`、`recording_not_found`、`no_content`、`document_failed`、`failed`。
+- 删除 6 个 HTTP 专用错误码及 8 个 locale 中对应文案（`delivery_sync_document_too_large`、`delivery_sync_timeout`、`delivery_sync_connection_failed`、`delivery_sync_auth_failed`、`delivery_sync_platform_rejected`、`delivery_sync_platform_error`）；`delivery_sync_not_configured`、`delivery_sync_document_failed` 文案改为存储写入语境；`docs/admin-guide/audit-log.md` 等既有说明同步。
+- 其余沿用原规格：只发非空且非错误/占位的原文与摘要（错误/占位视为无内容），两份都无 → `no_content`；无本地台账、不自动重试；审计事件 `recording.delivery_synced` 记录逐文档结果。
+
+## 测试要求
+- 既有 HTTP 相关测试改为存储写入用例：key 生成/校验（date_dir、uid 正则、非法文件名、重复名、前缀、byte 上限、校验失败不写入）、覆盖写、两份独立失败隔离、日志脱敏（含 ClientError 日志只含错误码与 HTTP 状态码，不含 key/桶名/message）、错误码与 locale 清理、env 契约。
+- 至少一条测试使用真实 boto3 客户端且只拦截网络层（如 botocore 事件/自定义 HTTP 会话），用中文文件名断言发出的请求 path（编码后 key）、`Content-Type`、请求体，并断言请求体不是 `aws-chunked` 传输。
+- 其余既有回归（OSS 日期目录等）保持通过。
+
+## 部署备注（非本次执行）
+- 后续部署新版本仍需用户另行同意；届时清理正式环境不再使用的三项旧 env（BASE_URL/API_KEY/TIMEOUT_SECONDS），只保留总开关。
+
+## 风险标记（更新）
+- 对外写入改为同一对象存储桶 `recordings-docs/` 前缀的对象写入（只写不删）；权限、并发、共享模块、红线、用户可见文案/UI 同原规格。
+
+---
+
+# T04（light）：Speakr 下载文件名与交付平台命名统一
+
+- 来由：用户在本会话确认（2026-12-26）：交付平台命名保持 `<标题>_<日期>_<人物>_原文.md` / `_摘要.md`；Speakr 自身下载文件名也统一成这套取名方法（小改动从简，按 light 档）。
+- 改动方案：复用 `delivery_sync_documents._document_filename` 的规则（标题清洗、日期 `_owner_local_date`、参会人拆分/截断、空标题/清洗后空兜底 `Recording <id>`、总长上限、无人物省略人物段）作为 Speakr 自身下载文件名：
+  - 原文下载（`/recording/<id>/download/transcript`，txt/md，含模板导出）：`<标题>_<日期>_<人物>_原文.<ext>`；不再带 `_<模板名>` / `_formatted`（内容仍按模板渲染，只改文件名；扩展名 txt/md 保留）。
+  - 摘要下载（`/recording/<id>/download/summary`，md/docx）：`<标题>_<日期>_<人物>_摘要.<ext>`（不再用 `summary-<标题>` 前缀）。
+  - 笔记（notes）/对话（chat）/音频下载文件名保持不变；交付平台 OSS key 命名不变。
+- 测试：原文（txt/md/模板导出）与摘要（md/docx）文件名断言覆盖中文标题、有/无参会人、空标题兜底、长度截断，及既有下载回归。
+- 风险标记：用户可见文案（下载文件名）；共享模块 `src/api/recordings.py`、`src/services/delivery_sync_documents.py`；无新增对外接口、无数据迁移、无破坏性删除、无权限变化。
+
+---
+
+# T05（小改动）：重复上传检测与「请勿重复上传」提示
+
+- 来由：用户反馈（2026-12-26）：对已存在相同内容再次发送时显示「上传成功」有误导，应检测到相同内容并提示「请勿重复上传」。
+- 行为：
+  - 后端 `delivery_docs_storage.write_documents` 在每份文档 `put_object` 前调用 `head_object`（同一 `Bucket`/`Key`）；若对象存在且 `ContentLength == len(body)` 且 ETag（去引号、小写）等于正文 MD5 → 不重复上传，该文档结果 `status: unchanged`；若存在但内容不同 → 照常 `put_object` 覆盖，`status: saved`；若不存在或 head 失败/不可用 → 照常 put。PDF? 无。
+  - 原文与摘要两份各自独立判断；全部无 failed 时整体仍 `ok=true`（`documents` 各自带 `saved|unchanged|failed`）；失败错误码/重试语义不变；不删除对象、不改审计事件形状。
+  - 前端结果行：当返回文档全部为 `unchanged` 时行状态为 `duplicate`，标签显示「请勿重复上传」，并在行下提示「已存在相同内容，未重复写入」；成功/失败/重试逻辑不变；完成汇总新增重复条数（有重复时显示）。
+  - 部分文档保存、部分 unchanged 时按成功显示（至少一份新写入）。
+- 文案：8 个 locale 新增 `deliverySync.status.duplicate`、`deliverySync.duplicateHint`、`deliverySync.duplicateCount`（占位符按 i18n 用 `{{count}}`）。
+- 测试：后端相同跳过（不调用 put）、不同覆盖、head 不存在/抛错回落、部分 unchanged；真实 boto3 用例适配 head 请求；前端 duplicate 状态与 Vitest；locale 键一致与既有回归。
+- 风险标记：用户可见文案/UI（结果状态）；共享模块 `delivery_docs_storage.py`、`delivery-sync.js`、`delivery-sync-modal.html`、8 locale；无新增接口字段破坏（`documents[].status` 增加 `unchanged` 取值）。

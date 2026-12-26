@@ -398,3 +398,389 @@ harness：`<temp>/browser_harness.py`（复用上一轮思路并补齐 PC 1280 �
 - 假平台在连接被客户端中断/超时的用例中偶发服务端线程 traceback 打印（对应用例 passed），属测试替身噪声。
 - 临时目录清理：尝试删除仓库外临时目录（`<temp>`：harness、shim、f3 检查脚本、vitest 临时链接目录与 `browser-run`）被本机工具安全校验拦截，**未删除**；残留均不在仓库内、不影响 `git status`，请用户/队长手动删除 `<temp>`。已确认无残留监听进程（`127.0.0.1:8899` 仅 TIME_WAIT，无 LISTEN）；仓库内临时文件无新增。
 
+## T03 验收（直写对象存储，2026-12-26）
+
+> 任务：`dispatch.active_role: tester`、`ticket: T03`、`round: 0`、`task: t03_acceptance`（票级验收 + 相关回归；T03 返工说明见 STATE 最近 history）。
+> 范围：01-spec「方案变更（2026-12-26）：改为直写对象存储，平台只读」整节 + 本轮相关回归。旧 HTTP 发送相关 AC 由该节取代。
+> 测试口径：**非**纯前端 UI 类（后端对象存储写入/key 校验/API/日志/配置/locale 清理 + 真实 boto3 网络层拦截 + 前端 Vitest 错误码清理）；本轮未改模板/前端生产行为，未做浏览器核对。
+> 结论：**未通过（2 FAIL，待②修复后复验）**。本 feature 9 个测试文件共 262 条：**260 passed / 2 failed**；指定回归 227 条：**221 passed / 6 failed**（6 条均为既有环境/基线问题，见下）；前端 Vitest **11 passed**；无 BLOCKED。
+> 变更边界：仅改/增 `tests/` 测试、根 `conftest.py`（测试隔离名单）、`static/js/modules/composables/delivery-sync.test.js` 与本报告；**未改任何生产实现文件**，未 commit/push，未做真实网络请求/真实 OSS 写入。
+
+### 本轮任务与范围
+
+- 按 01-spec 方案变更节「测试要求」把旧 HTTP 客户端测试替换为存储写入测试；更新受影响的既有测试与测试夹具；移除旧 HTTP 配置/错误码/密钥名单残留；补一条真实 boto3/botocore 仅拦截网络层的用例；补 01-spec 13:48 新增的 `ClientError` 日志断言。
+- 测试文件变更：
+  - 删除：`tests/test_delivery_platform_client.py`（旧 HTTP 客户端已删除）。
+  - 新增：`tests/test_delivery_docs_storage.py`（106 条）、`tests/test_delivery_docs_storage_real.py`（1 条）、`tests/test_delivery_docs_contract.py`（3 条）。
+  - 改写/更新：`tests/delivery_sync_support.py`、`tests/test_delivery_sync_documents.py`（500→486 行）、`tests/test_delivery_sync_service.py`、`tests/test_delivery_sync_routes.py`、`tests/test_delivery_sync_logging.py`、`tests/test_delivery_sync_summary_errors.py`、`conftest.py`（移除 `DELIVERY_PLATFORM_API_KEY` 名单项）、`tests/test_secret_env.py`（补旧密钥已移除断言）、`static/js/modules/composables/delivery-sync.test.js`（改掉被删的 HTTP 错误码）。
+  - 未需改动、回归通过：`tests/test_oss_import_date_dir.py`、`tests/test_delivery_sync_title_fallback.py`。
+  - 注：实际持有 `SECRET_FILE_BASE_NAMES` 名单的是根 `conftest.py`（`tests/conftest.py` 无该名单）；已同步移除。
+
+### 用例矩阵（T03）
+
+| 要求/AC | 用例（文件::用例） | 结果 |
+|---|---|---|
+| 配置：仅认 `DELIVERY_PLATFORM_ENABLED` | `test_delivery_docs_storage.py::test_load_config_defaults_and_only_has_the_switch`、`test_old_http_env_vars_are_ignored`、`test_enabled_flag_parsing`（11 参数）；`test_delivery_sync_service.py::test_old_http_env_does_not_configure_the_feature`；`test_delivery_sync_routes.py::test_disabled_returns_503_and_leaks_nothing` | PASS |
+| 后端：`get_storage_service().s3` + bucket，与 OSS 导入同路径 | `test_delivery_docs_storage.py::test_storage_backend_uses_s3_with_bucket`、`test_storage_backend_matches_the_oss_import_path`、`test_storage_backend_is_none_when_unavailable`（5 参数）；`test_delivery_sync_service.py::test_not_configured_returns_top_level_code`（4 参数）；`test_delivery_sync_routes.py::test_not_configured_returns_503_and_leaks_nothing`（4 参数） | PASS |
+| key 前缀固定桶顶层、不拼存储前缀、中文原样 | `test_delivery_docs_storage.py::test_document_key_exact_chinese_key_and_fixed_top_level_prefix` | PASS |
+| `date_dir` 真实日期合法性 | 同文件 `test_valid_date_dirs`（3）、`test_invalid_date_dirs_raise`（18：闰年/非闰年 02-29、13 月、00、不补零、尾斜杠/空白/换行、非字符串等）；`test_invalid_payload_identity_fails_every_document_without_writes[date_dir]` | PASS |
+| `recording_uid` 正则 `^r\d+-\d{8}T\d{12}Z$` | 同文件 `test_valid_recording_uids`（2）、`test_invalid_recording_uids_raise`（17）；`test_invalid_payload_identity_fails_every_document_without_writes[recording_uid]` | PASS |
+| filename 单段 `.md`、无 `/ \` 控制字符、≤255 字符 | 同文件 `test_valid_filenames`（3，含 255 字符）、`test_invalid_filenames_raise`（18：空、`.md`、非 `.md`、斜杠/反斜杠、NUL/控制字符/DEL、256 字符、非字符串） | PASS |
+| key UTF-8 ≤1023 字节；非法不写入 | 同文件 `test_key_utf8_byte_limit_is_1023`（按 4 字节字符命中 1023 边界）、`test_key_over_byte_limit_fails_without_write`、`test_key_error_message_does_not_echo_inputs` | PASS |
+| 原文/摘要两份不重名；重复名处理 | 同文件 `test_generated_transcript_and_summary_keys_are_distinct_and_valid`（`build_payload` 两份 key 均合法且不同）、`test_duplicate_filenames_fail_both_documents_without_writes`（同一文件名 → 两份 failed、0 次写入） | PASS |
+| 非法文档/内容 → 该文档 failed 且不写入 | 同文件 `test_invalid_document_fails_without_write_and_other_is_saved`（6 参数：坏文件名、空内容、空白、None、未知 kind）、`test_invalid_payload_identity_fails_every_document_without_writes`（2）、`test_malformed_payload_shapes` | PASS |
+| `write_documents` 调 `put_object` 参数 | 同文件 `test_put_object_arguments_utf8_body_and_result_shape`：kwargs 恰为 Bucket/Key/Body/ContentType；`ContentType=text/markdown; charset=utf-8`；无 ACL/ContentEncoding；Body 为 UTF-8 bytes；Key 精确；结果 `{kind,status}` | PASS |
+| 覆盖写/改名保旧/不删除/不改 `recordings/` | 同文件 `test_repeated_sync_overwrites_the_same_key`（同 key 两次内容更新、对象数不变）、`test_rename_keeps_old_objects_and_never_deletes`（新旧 4 个 key 均在；无 delete 调用；所有 key 以 `recordings-docs/` 开头） | PASS |
+| >1 MiB 该份 failed、不截断；其他份继续 | `test_delivery_sync_documents.py::test_document_over_one_mib_is_accepted_at_payload_stage`；`test_delivery_docs_storage.py::test_document_size_limit_boundary_per_document`（1,048,576 saved / 1,048,577 failed）、`test_oversized_document_is_not_truncated_and_other_is_still_saved`（中文 1,048,578 字节摘要 failed、原文 saved 且原样写入） | PASS |
+| 两份独立失败隔离；写入异常只影响对应文档 | `test_delivery_docs_storage.py::test_put_exception_only_affects_its_document`（摘要失败/原文失败两向）、`test_client_creation_failure_fails_all_documents_without_leaking`；`test_delivery_sync_service.py::test_one_failure_does_not_stop_the_rest`、`test_document_failed_result_keeps_documents`、`test_no_content_recording_fails_without_write` | PASS |
+| **真实 boto3 客户端仅拦截网络层**（中文文件名、URL 编码 key、Content-Type、UTF-8 body、非 aws-chunked） | `test_delivery_docs_storage_real.py::test_real_boto3_put_request_path_content_type_utf8_body_and_no_aws_chunked` | **FAIL**（见 FAIL-1） |
+| 日志不含 filename/key/正文/桶名/异常原文 | `test_delivery_sync_logging.py::test_write_logs_never_expose_filename_key_content_bucket_or_exception_text`、`test_sync_logs_never_expose_title_participants_content_or_keys`、`test_successful_write_emits_no_sensitive_log_records`；`test_delivery_docs_storage.py::test_client_creation_failure_fails_all_documents_without_leaking` | PASS |
+| `ClientError` 日志仅含错误码 + HTTP 状态码（01-spec 13:48 追加） | `test_delivery_sync_logging.py::test_client_error_log_has_only_oss_code_and_http_status` | **FAIL**（见 FAIL-2） |
+| 错误码仅 8 个；6 个 HTTP 码与文案清理；locale 键集合 | `test_delivery_docs_contract.py::test_every_locale_has_exactly_the_eight_delivery_error_codes`、`test_storage_context_text_for_not_configured_and_document_failed`；`test_delivery_sync_routes.py::test_every_stable_code_is_mapped_to_a_localized_message`（8 参数）、`test_item_errors_are_localized_in_the_users_language` | PASS |
+| `config/env.example` 与 secret 名单清理 | `test_delivery_docs_contract.py::test_env_example_documents_only_the_delivery_switch`；`test_secret_env.py` 注册/清理用例；`test_env_config_contract.py` 10 条 | PASS |
+| API 禁用/未配置/文档失败响应与不泄露 | `test_delivery_sync_routes.py::test_disabled_returns_503_and_leaks_nothing`、`test_not_configured_returns_503_and_leaks_nothing`、`test_results_shape_ordering_localized_errors_and_no_leaks`、`test_unexpected_exception_is_500_ref_without_exception_text` | PASS |
+| 权限/CSRF/逐条 VIEW/审计/异常兜底 | `test_delivery_sync_routes.py::test_anonymous_is_rejected`、`test_non_admin_gets_403_admin_required`、`test_csrf_enabled_post_without_token_rejected_and_with_token_succeeds`、`test_invalid_body_is_400_invalid_ids`（20）、`test_more_than_50_ids_is_400_too_many_with_max`、`test_exactly_50_ids_is_allowed`；`test_delivery_sync_service.py`（3 权限 + 顺序 + 审计 + 2 异常兜底）；入口按钮可见性 14 条（含参数化：管理员/非管理员/禁用/启用但未配置/account+admin/匿名/OSS 导入按钮未破坏） | PASS |
+| 摘要 `ERROR_JSON` 与错误/占位排除 | `test_delivery_sync_summary_errors.py`（2）；`test_delivery_sync_documents.py` 错误/占位组 | PASS |
+| 红线 C1/C2 | 上述日志/响应/审计断言；假值仅 `docs-test-bucket`、`https://s3.invalid`、`old.invalid`、`old-key-not-real`、`fake-access-key` 等测试假值；新增报告/测试无本机路径、真实地址/桶/密钥 | PASS |
+
+### FAIL 明细 / 复现步骤
+
+**FAIL-1（新发现，待②）真实 boto3 请求出现 `aws-chunked` 分块流式上传**
+
+- 用例：`tests/test_delivery_docs_storage_real.py::test_real_boto3_put_request_path_content_type_utf8_body_and_no_aws_chunked`（**FAIL**）。
+- 环境/复现：真实 `S3StorageBackend(bucket=<测试假桶>, endpoint_url='https://s3.invalid', region='us-east-1', use_path_style=True, verify_ssl=False)` + 真实 boto3/botocore（venv 1.45.8）；仅 monkeypatch `botocore.httpsession.URLLib3Session.send` 捕获请求并返回假 200，无任何网络；中文文件名 payload 经 `write_documents` 写入。
+- 期望：`PUT` path 为 `/docs-test-bucket/recordings-docs/2026-12-24/r1-20261224T060222123456Z/<URL 编码中文文件名>`，`Content-Type: text/markdown; charset=utf-8`，请求体为原文 UTF-8 字节，无 `aws-chunked`（无 `Content-Encoding: aws-chunked`、无 `STREAMING-*` payload hash、无 chunk 帧）。
+- 实际：URL path（中文百分号编码）、`Content-Type` 断言已通过；随后 `Content-Encoding` 为 `aws-chunked`，`Transfer-Encoding: chunked`，`X-Amz-Content-SHA256: STREAMING-UNSIGNED-PAYLOAD-TRAILER`，`X-Amz-Trailer: x-amz-checksum-crc32`，请求体为 `17\r\n...\r\n0\r\nx-amz-checksum-crc32:...\r\n\r\n` 分块帧。
+- 原因（只读核对 + 探针）：`src/services/storage/s3.py::_create_client` 仅对阿里云 OSS / 腾讯 COS endpoint 设置 `request_checksum_calculation='when_required'`；通用 HTTPS endpoint（AWS S3 / MinIO / `.invalid` 假地址）保留 botocore ≥1.36 默认 `when_supported`，`put_object` 因此启用 flexible checksum trailer + `aws-chunked`。现有测试 `test_cov_storage_s3.py::test_get_client_checksum_option_only_for_aliyun_oss` 明确要求通用 AWS/MinIO 不设置该全局选项，需在文档写入路径或后端可选开关上解决。补充探针（未落库）：带 `*.aliyuncs.com` 假 endpoint 时现有 OSS 分支输出无 `Content-Encoding`/`Transfer-Encoding`、原始 UTF-8 body、SHA256 payload（通过）；但方案变更节测试要求用 `.invalid` 类假地址断言，且写入要求为 https endpoint，故判 FAIL。
+- 涉及文件：`src/services/delivery_docs_storage.py`（写入路径如何拿到无 checksum 的 boto3 客户端/请求配置）与 `src/services/storage/s3.py`（现有 checksum 配置策略）；待队长派②。requirements.lock 固定 botocore 1.43.118（≥1.36，预期同行为），本机 venv 为 1.45.8，未单独安装 1.43.118 复测。
+
+**FAIL-2（STATE 13:48 已排期由②处理）`ClientError` 日志未记录 OSS 错误码与 HTTP 状态码**
+
+- 用例：`tests/test_delivery_sync_logging.py::test_client_error_log_has_only_oss_code_and_http_status`（**FAIL**）。
+- 复现：伪造 botocore `ClientError`（`Response.Error.Code='AccessDenied'`、`ResponseMetadata.HTTPStatusCode=403`、带 message/RequestId/HostId），令假客户端 `put_object` 抛出；`caplog` DEBUG 捕获。
+- 期望：日志含 `AccessDenied` 与 `403`；不含桶名、对象 key、文件名、正文、`secret-denied-message`、`secret-request-id`、`secret-host-id`、`recordings-docs/`、http(s) 地址。
+- 实际：日志仅 `WARNING src.services.delivery_docs_storage ... Delivery document write failed: recording 1, kind transcript, ClientError`（无 `AccessDenied`/`403`，断言第 90 行失败）。
+- 原因：`src/services/delivery_docs_storage.py::_log_exception` 只记 `type(exc).__name__`，未按 01-spec 13:48 追加项提取 `ClientError` 的错误码与 HTTP 状态码。
+- 涉及文件：`src/services/delivery_docs_storage.py`（`_log_exception`）；待②按 STATE 13:48 排期修复后由③复跑。
+
+### 执行命令与关键输出摘要
+
+环境：Windows 11 + Git Bash；`<workspace>`=当前工作区（`feat/delivery-sync-oss`）；`<venv-python>`=主工作区 `.venv` Python 3.12.8（boto3/botocore 1.45.8，pytest 9.2.0）；Node v24.21.0。
+所有 pytest 在 `<workspace>` 下运行，经 stdin 注入 POSIX shim（`fcntl.flock`/`os.geteuid`/`os.O_NOFOLLOW`，未落盘），`PYTHONUTF8=1 PYTHONIOENCODING=utf-8`。
+
+1. **本 feature 全部测试（同一 pytest 进程）**：
+   ```
+   <venv-python> - -q -W ignore --tb=short -rf \
+     tests/test_delivery_docs_storage.py tests/test_delivery_docs_storage_real.py \
+     tests/test_delivery_docs_contract.py tests/test_delivery_sync_documents.py \
+     tests/test_delivery_sync_service.py tests/test_delivery_sync_routes.py \
+     tests/test_delivery_sync_logging.py tests/test_delivery_sync_summary_errors.py \
+     tests/test_delivery_sync_title_fallback.py
+   → 2 failed, 260 passed in 17.99s
+   ```
+   分文件收集数：`docs_storage` 106、`docs_storage_real` 1、`docs_contract` 3、`documents` 68、`service` 17、`routes` 55、`logging` 4、`summary_errors` 2、`title_fallback` 6，合计 262。失败仅 FAIL-1（real 1）与 FAIL-2（logging 1），其余 260 条通过。
+
+2. **指定回归（同一 pytest 进程）**：
+   ```
+   <venv-python> - -q -W ignore --tb=short -rf \
+     tests/test_env_config_contract.py tests/test_localization.py \
+     tests/test_audit_log_coverage.py tests/test_secret_env.py \
+     tests/test_log_content.py tests/test_oss_import_date_dir.py
+   → 6 failed, 221 passed in 23.91s
+   ```
+   6 条失败均为既有环境/基线（见下「已知环境/基线失败」），非本轮引入；`test_env_config_contract.py` 10、`test_log_content.py` 17、`test_oss_import_date_dir.py`（29）全部通过；`test_secret_env.py::test_the_test_suite_clears_every_secret_file_variable` 在 conftest 移除旧名单后通过。
+
+3. **Vitest**（仓库未装依赖；本轮用本机 bun 缓存中的既有 vitest 4.1.11 及其依赖复制到仓库外临时目录后运行，未向仓库安装/未改 `package.json`；临时目录已删除）：
+   ```
+   node <temp>/node_modules/vitest/vitest.mjs run \
+     --config <temp>/vitest.config.mjs static/js/modules/composables/delivery-sync.test.js
+   → Test Files 1 passed (1); Tests 11 passed (11)  Duration 1.05s
+   ```
+   前端测试仅把被删的 `delivery_sync_platform_error`/`delivery_sync_auth_failed` 替换为现存错误码（`delivery_sync_no_content`、`delivery_sync_recording_not_found`、`delivery_sync_document_failed`），断言条数不变（11）。
+
+4. **真实 boto3 用例证据**：`test_delivery_docs_storage_real.py` 使用 `S3StorageBackend` 真实客户端（`endpoint_url=https://s3.invalid`、`use_path_style=True`），仅替换 `URLLib3Session.send`，捕获到 2 个 `PUT` 请求；path 中文按 UTF-8 百分号编码（`%E6%B5%8B%E8%AF%95%E4%BC%9A%E8%AE%AE_...`）、`Content-Type: text/markdown; charset=utf-8`、无 `x-amz-acl` 均符合；随后在 `Content-Encoding: aws-chunked` 处失败（FAIL-1 复现）。
+
+### 已知环境/基线失败（不计入本轮回归）
+
+| 用例 | 原因 | 归属 |
+|---|---|---|
+| `test_localization.py::test_no_local_file_size_formatter` | `src/api/api_v1.py:100` 既有基线问题（本次未触碰） | 既有 |
+| `test_secret_env.py::test_the_secrets_read_at_import_time_come_from_their_files` | 子进程 Python 无 `fcntl`（Windows；主进程 shim 不进入子进程） | 既有环境 |
+| `test_secret_env.py::test_the_entrypoint_creates_the_admin_with_a_password_file_too[3 params]` | `bash -c` 入口子进程在本机 MSYS 返回 1（空 stderr） | 既有环境 |
+| `test_secret_env.py::test_a_real_start_with_a_missing_key_file_exits_without_a_traceback` | 子进程 `import src.app` 无 `fcntl` | 既有环境 |
+
+### 数据形态覆盖
+
+- 他用户/其他租户数据：**已实证** — 他人录音按 `recording_not_found` 且不写入（`test_view_access_owner_shared_and_admin_no_extra_right`、`test_admin_has_no_extra_view_right_over_another_users_recording`、`test_non_admin_owner_can_sync_own_recording_but_not_others`）；`test_oss_import_date_dir` 列表排除既有规则沿用通过。
+- 共享/复用记录：**已实证** — 内部分享可 VIEW 并写入；删除后 id 复用时 `recording_uid` 不同（既有 `test_recording_uid_differs_when_deleted_id_is_reused`）。
+- 被规则跳过的对象：**已实证** — 错误/占位正文不生成文档、两份都无效 → `no_content` 且 0 写入（`test_delivery_sync_summary_errors.py`、documents 测试）；空内容/空文件名/未知 kind/非法 date_dir 或 uid/重复文件名/超 1 MiB/超 1023 字节/控制字符全部 failed 且不写入（`test_delivery_docs_storage.py`）；重复文件名两份均不写；两个评选类错误前缀仍排除。
+- 重跑/幂等：**已实证** — 同一 key 重复写覆盖且内容更新、对象数不增（`test_repeated_sync_overwrites_the_same_key`）；改名后旧 key 保留、不调用删除（`test_rename_keeps_old_objects_and_never_deletes`）；无本地同步台账/迁移（代码核对：无模型/表改动）。
+- 破坏性删除/回滚：**不适用**（只写不删；本轮无迁移、无删除逻辑）。
+- 软删行：**不适用**（本 feature 无软删逻辑）。
+- 缺表/缺列：**不适用**（无 schema 变更；测试沿用临时 SQLite 建表运行）。
+- 未实证：真实 OSS 桶写入（按边界不执行）；真实 OSS 返回 403 AccessDenied（用 `ClientError` 模拟）；生产 OSS 特定 endpoint 与通用 HTTPS endpoint 的差异仅做仓库外探针（未作为正式通过证据）。
+
+### 未覆盖项（单列）
+
+1. 真实 OSS/S3 桶写入与 SDK 真实 HTTP 往返（本轮仅拦截网络层验证请求；按任务边界不联网、不写真实存储）。
+2. 真实 OSS 返回 403 AccessDenied 等错误（用构造的 `ClientError` 验证日志逻辑）。
+3. 生产 OSS 域名分支的自动化用例（探针显示 OSS/COS 分支会关闭 checksum trailer，但要求的通用 `.invalid` HTTPS endpoint 用例当前 FAIL；修复后应保留 `.invalid` 用例并复验）。
+4. 部署时清理正式环境三项旧 env（非代码执行项，属部署备注）。
+5. 前端浏览器核对未重跑：本轮未改模板/生产 JS 行为，仅清理既有 Vitest 引用；上一轮 UI 证据仍有效，如队长要求可另行复跑。
+
+### notes 区（T03）
+
+- **需②处理的两项**：FAIL-1（generic HTTPS endpoint 的 `aws-chunked`，新发现）与 FAIL-2（`ClientError` 日志缺错误码/HTTP 状态码，STATE 13:48 已排期）。修复后请派③复跑本 feature 全部测试并确认这两条转绿；本轮未改任何实现文件。
+- `docs/admin-guide/audit-log.md` 第 57 行事件说明仍为 “was sent to the delivery platform”，未随「直写对象存储」语境同步（01-spec 方案变更节要求同步既有说明）；属文档小项，交队长定是否由②一并更新，本轮未计入测试 FAIL。
+- 8 语言 `delivery_sync_document_failed` 文案仍含 “Try again.”/“请重试”；STATE 13:48 标注为可选清理项，本轮 `test_delivery_docs_contract.py` 只断言存储语境，未强制去除重试措辞。
+- `test_delivery_docs_storage.py` 采用假 `FakeDocsBackend`/`FakeDocsClient` 做断言（含覆盖写、改名保旧、逐份隔离、大小边界）；真实 boto3 用例单独在 `test_delivery_docs_storage_real.py`，只替换 `URLLib3Session.send` 网络层，未使用任何 socket/网络。
+- 未触碰 `test_oss_import_support.py` / `oss_import_*` 生产代码；`test_oss_import_date_dir.py` 原样通过。
+- 临时目录（Vitest 依赖树/配置）位于仓库外，已删除；仓库内未安装 Node 依赖、未新增临时文件。
+
+---
+
+## T03 修复复跑 + T04 验收（2026-12-26）
+
+> 任务：`dispatch` `{active_role: tester, ticket: "T03 fix + T04", round: 0, task: t03_t04_verify}`；范围：T03 FAIL-1（真实 boto3 用例改 OSS 风格假 endpoint）/ FAIL-2 回归 + 防御用例、T04 下载命名（原文 txt/md/模板导出、摘要 md/docx、notes/chat/音频不变）及指定回归。
+> 测试口径：**非**纯前端 UI 类（后端存储写入 / 真实 boto3 网络层拦截 / 下载文件名响应）；本轮未改前端生产行为，不做浏览器核对。
+> 结论：**通过**。T03 FAIL-1（真实 boto3 用例改用 OSS 风格假 endpoint）转绿；FAIL-2 既有 `ClientError` 日志用例通过并补 6 条防御用例；T04 下载命名断言全部更新/新增并通过。本 feature 9 文件同一 pytest 进程 **268 passed / 0 failed**；受影响下载/合并/word + 指定回归 21 文件 **1472 passed / 8 failed**（8 条均为已知 Windows/既有基线，见下）；`test_cov_storage_s3.py` 58 passed；Vitest **11 passed**。无新 FAIL / BLOCKED。
+> 变更边界：仅改 `tests/` 下测试文件与本报告；**未改生产实现**、未改 `conftest.py`、未改 `delivery-sync.test.js`；未 commit/push；未做真实网络请求 / 未写真实 OSS；测试仅用假值；Vitest 临时依赖目录位于仓库外且用完已删除。
+
+### 用例矩阵（本轮）
+
+| 项 | 用例（文件::用例） | 结果 |
+|---|---|---|
+| T03 FAIL-1 真实 boto3 走 OSS 分支（`_is_aliyun_oss_endpoint`） | `tests/test_delivery_docs_storage_real.py::test_real_boto3_put_request_path_content_type_utf8_body_and_no_aws_chunked` | **PASS** |
+| T03 FAIL-2 ClientError 日志回归 | `tests/test_delivery_sync_logging.py::test_client_error_log_has_only_oss_code_and_http_status` | **PASS** |
+| T03 FAIL-2 防御：非法 `Error.Code` 不回显（换行/65 字符/空格 3 参数） | 同文件 `test_client_error_with_invalid_code_never_echoes_it` | **PASS ×3** |
+| T03 FAIL-2 防御：缺失 `ResponseMetadata` 不报错、只留安全字段（合法 Code / 非 str Code / 空 response 3 参数） | 同文件 `test_client_error_without_response_metadata_logs_only_safe_fields` | **PASS ×3** |
+| T04 原文下载（无模板/默认模板/显式模板，txt+md） | `tests/test_cov_recordings_read.py::test_download_transcript_diarized_no_template_basic_format`、`test_download_transcript_diarized_uses_default_template`、`test_download_transcript_ascii_title_unified_filename_uses_rfc5987`、`test_download_transcript_unicode_title_uses_rfc5987`、`test_download_transcript_strips_path_illegal_characters`；`tests/test_download_filename_unified.py::test_transcript_txt_and_md_use_unified_filename`（4 参数）、`test_template_exports_keep_unified_name_without_template_name_or_formatted`；`tests/test_transcript_template_header_vtt.py::test_download_txt_with_header` | **PASS** |
+| T04 摘要下载（md/docx） | `tests/test_cov_recordings_read.py::test_download_summary_markdown`、`test_download_summary_markdown_non_ascii_title`；`tests/test_download_filename_unified.py::test_summary_md_and_docx_use_unified_filename` | **PASS** |
+| T04 合并导出 Markdown/txt | `tests/test_merge_export_features.py::test_transcript_download_markdown_format`、`test_transcript_download_txt_default_unchanged` | **PASS** |
+| T04 摘要 docx + RFC2231 日志（summary；notes/chat 保持旧名） | `tests/test_word_downloads_unchanged.py::test_word_download_unchanged[summary-ascii/japanese]`、`test_non_ascii_filename_logs_rfc2231_header_at_debug_only[summary]` | **PASS** |
+| T04 中文标题 / 有无人参会人 / 空标题兜底 `Recording <id>` | `tests/test_download_filename_unified.py::test_transcript_txt_and_md_use_unified_filename`（4 参数，含中文逗号归一）、`test_absent_participants_omit_the_people_segment`（3 参数）、`test_empty_title_falls_back_to_recording_id`（3 参数） | **PASS** |
+| T04 超长截断 ≤255（先压人物加「等」/超长标题压标题） | 同文件 `test_overlong_names_are_truncated_to_at_most_255`（2 参数） | **PASS** |
+| T04 Speakr 下载 basename 与交付平台文档 basename 一致（仅扩展名不同） | 同文件 `test_download_basenames_match_the_delivery_platform_document_names` | **PASS** |
+| T04 notes / chat / 音频下载文件名未改 | 同文件 `test_notes_chat_and_audio_downloads_keep_their_previous_names`；既有 `test_word_downloads_unchanged.py` notes/chat 用例 | **PASS** |
+| 指定回归：localization / env_config_contract / audit_log_coverage / secret_env / log_content / oss_import_date_dir | 6 文件同进程：`env_config_contract` 10、`audit_log_coverage` 10、`log_content` 17、`oss_import_date_dir` 29 全过；`localization` 93 passed / 1 既有基线；`secret_env` 62 passed / 5 既有环境 | **1472 passed / 8 known failed** |
+| 下载/存储相关额外回归 | `test_cov_storage_s3.py` 58 passed；`test_download_extension` 37、`test_api_v1_download_name` 6、`test_export_filename_template` 20、`test_word_download_helpers` 49、`test_access_paths` 429、`test_cov_recordings_download_authz` 4、`test_audit_log_recordings` 17、`test_response_download` 29、`test_response_download_buttons` 9、`test_transcript_template_rendering` 384 全过 | **PASS** |
+| 本 feature 全部 9 文件同一 pytest 进程 | 见下命令 1 | **268 passed** |
+| 前端 Vitest | `static/js/modules/composables/delivery-sync.test.js` | **11 passed** |
+| 红线 C1/C2（本轮改动） | 新增/改动测试仅用假值（`oss-test.aliyuncs.com`、`docs-test-bucket`、`fake-access-key`、`fake-secret-key`、`speaker.example.test` 等）；无本机绝对路径/用户名/真实地址/密钥；扫描改动测试文件无本机用户目录/temp 目录路径；报告脱敏 | **PASS** |
+
+### FAIL 明细 / 复现步骤
+
+- 本轮 **无新增 FAIL**（旧 FAIL-1/FAIL-2 均已转绿）。
+- 8 条失败全部为既有 Windows 环境/基线问题（见下表），与 T03 修复及 T04 改动无关。
+
+### 执行命令与关键输出摘要
+
+环境：Windows 11 + Git Bash；`<venv-python>`=主工作区 `.venv` Python 3.12.8（boto3/botocore 1.45.8、pytest 9.2.0）；Node v24.21.0。所有 pytest 在 `<workspace>`（分支 `feat/delivery-sync-oss`）下运行，经 stdin 注入 POSIX shim（`fcntl.flock`/`os.geteuid`/`os.O_NOFOLLOW`，不落盘），`PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8`。
+
+1. **本 feature 全部 9 文件（同一 pytest 进程）**：
+   ```
+   <venv-python> - -q -W ignore --tb=short -rf \
+     tests/test_delivery_docs_storage.py tests/test_delivery_docs_storage_real.py \
+     tests/test_delivery_docs_contract.py tests/test_delivery_sync_documents.py \
+     tests/test_delivery_sync_service.py tests/test_delivery_sync_routes.py \
+     tests/test_delivery_sync_logging.py tests/test_delivery_sync_summary_errors.py \
+     tests/test_delivery_sync_title_fallback.py
+   → 268 passed in 11.81s
+   ```
+   分文件收集数：`docs_storage` 106、`docs_storage_real` 1、`docs_contract` 3、`documents` 68、`service` 17、`routes` 55、`logging` 10（原 4 + 新 6）、`summary_errors` 2、`title_fallback` 6，合计 268。
+
+2. **受影响下载/合并/word 文件 + 指定回归（21 文件同一 pytest 进程）**：
+   ```
+   <venv-python> - -q -W ignore --tb=short -rf \
+     tests/test_cov_recordings_read.py tests/test_merge_export_features.py \
+     tests/test_word_downloads_unchanged.py tests/test_download_filename_unified.py \
+     tests/test_transcript_template_header_vtt.py tests/test_download_extension.py \
+     tests/test_api_v1_download_name.py tests/test_export_filename_template.py \
+     tests/test_word_download_helpers.py tests/test_access_paths.py \
+     tests/test_cov_recordings_download_authz.py tests/test_audit_log_recordings.py \
+     tests/test_response_download.py tests/test_response_download_buttons.py \
+     tests/test_transcript_template_rendering.py tests/test_localization.py \
+     tests/test_env_config_contract.py tests/test_audit_log_coverage.py \
+     tests/test_secret_env.py tests/test_log_content.py tests/test_oss_import_date_dir.py
+   → 8 failed, 1472 passed in 72.07s
+   ```
+   分文件收集数：`cov_recordings_read` 89（2 既有环境失败）、`merge_export_features` 76、`word_downloads_unchanged` 25、`download_filename_unified` 16、`transcript_template_header_vtt` 63、`download_extension` 37、`api_v1_download_name` 6、`export_filename_template` 20、`word_download_helpers` 49、`access_paths` 429、`cov_recordings_download_authz` 4、`audit_log_recordings` 17、`response_download` 29、`response_download_buttons` 9、`transcript_template_rendering` 384、`localization` 94（1 既有基线失败）、`env_config_contract` 10、`audit_log_coverage` 10、`secret_env` 67（5 既有环境失败）、`log_content` 17、`oss_import_date_dir` 29，合计 1480。之后对新增文件补充显式模板 `format=md` 与无参会人摘要 docx 断言，单跑 `tests/test_download_filename_unified.py → 16 passed in 7.08s`（用例数不变）。
+3. **存储后端回归**：
+   ```
+   <venv-python> - -q -W ignore tests/test_cov_storage_s3.py
+   → 58 passed in 8.13s
+   ```
+4. **Vitest**（未向仓库安装依赖；从本机 bun 缓存复制既有 `vitest@4.1.11` 及依赖到仓库外临时目录 `<temp>`，临时 config 放 `<temp>`，用完删除）：
+   ```
+   node <temp>/node_modules/vitest/vitest.mjs run --config <temp>/vitest.config.mjs
+   → Test Files  1 passed (1)
+   → Tests       11 passed (11)    Duration 695ms
+   ```
+5. **真实 boto3 用例证据（假 OSS endpoint，仅拦截网络层）**：
+   - 构造：`S3StorageBackend(bucket='docs-test-bucket', region='us-east-1', endpoint_url='https://oss-test.aliyuncs.com', access_key_id='fake-access-key', secret_access_key='fake-secret-key', use_path_style=False, verify_ssl=False)`；`_is_aliyun_oss_endpoint` 为 True，走与生产相同的 OSS 分支（`request_checksum_calculation='when_required'`、addressing style `virtual`）。
+   - 拦截：`monkeypatch.setattr(URLLib3Session, 'send', fake_send)`，另将 `socket.getaddrinfo`/`socket.create_connection` 替换为抛 `AssertionError`，确保无真实 DNS/HTTP。
+   - 捕获 2 个 `PUT`（原文/摘要）：`https://docs-test-bucket.oss-test.aliyuncs.com/recordings-docs/2026-12-24/r1-20261224T060222123456Z/<UTF-8 百分号编码中文文件名>`；`Content-Type: text/markdown; charset=utf-8`；无 `x-amz-acl`；无 `Content-Encoding: aws-chunked`、无 `STREAMING-*` 的 `x-amz-content-sha256`、无 `x-amz-trailer`、无 `Transfer-Encoding: chunked`；请求体恰为原文 UTF-8 字节（非 chunk 帧）。
+6. **改动文件（均在 `<workspace>`，未 commit）**：
+   - `tests/test_delivery_docs_storage_real.py`（100 行，改用 OSS 风格假 endpoint + 中文 URL/Content-Type/UTF-8 body/非 aws-chunked 断言）。
+   - `tests/test_delivery_sync_logging.py`（174 行，+6 条防御用例；既有 4 条与 `test_client_error_log_has_only_oss_code_and_http_status` 保留并通过）。
+   - `tests/test_cov_recordings_read.py`（2011 行，7 条旧下载名断言更新 + `make_recording` 增加可选 `meeting_date`，固定测试日期/UTC 时区；`test_download_transcript_ascii_title_plain_filename` 更名 `test_download_transcript_ascii_title_unified_filename_uses_rfc5987`）。
+   - `tests/test_merge_export_features.py`（1698 行，2 条 Markdown/txt 导出断言更新）。
+   - `tests/test_word_downloads_unchanged.py`（624 行，summary-ascii/japanese 期望与 RFC2231 DEBUG 原名更新；notes/chat 期望未改）。
+   - `tests/test_transcript_template_header_vtt.py`（358 行，grep 发现旧模板名断言 `Weekly_WebVTT.txt`，更新为统一命名并固定 fixture 日期/UTC 时区）。
+   - `tests/test_download_filename_unified.py`（新建 260 行，16 条：中文/有无人参会人/空标题兜底/模板导出/超长截断 ≤255/与 `build_payload` 平台 basename 一致/notes+chat+音频旧名保持）。
+   - `docs/devflow/delivery-platform-sync/05-tests.md`（本报告）。
+
+### 已知环境/基线失败（不计入本轮回归）
+
+| 用例 | 原因 | 归属 |
+|---|---|---|
+| `test_cov_recordings_read.py::test_audio_local_send_file`、`::test_audio_download_secure_filename` | Windows `send_file` 打开临时音频后 `os.remove` 被占用（`PermissionError [WinError 32]`，`tmp*.mp3`），非命名逻辑 | 既有环境（T04 notes 已注明 2 条） |
+| `test_localization.py::test_no_local_file_size_formatter` | `src/api/api_v1.py:100` 既有基线问题（本次未触碰） | 既有基线 |
+| `test_secret_env.py::test_the_secrets_read_at_import_time_come_from_their_files` | 子进程 Python 无 `fcntl`（Windows；主进程 shim 不进入子进程） | 既有环境 |
+| `test_secret_env.py::test_the_entrypoint_creates_the_admin_with_a_password_file_too[3 params]` | `bash -c` 在本机 MSYS 环境返回 1（空 stderr），非业务逻辑 | 既有环境 |
+| `test_secret_env.py::test_a_real_start_with_a_missing_key_file_exits_without_a_traceback` | 子进程 `import src.app` 无 `fcntl` | 既有环境 |
+
+### 数据形态覆盖
+
+- 本轮测试数据形态：**已实证** — 中文标题、中文逗号/英文逗号参会人、无参会人（`None`/空串/空白）、空标题（`None`/空串/空白）兜底 `Recording <id>`、超长标题与 40 人参会人截断（≤255、含「等」与不含「等」两分支）、模板导出（默认模板/显式模板/无模板）与摘要 md/docx、notes/chat/音频旧命名、平台 basename 对照；ClientError 非法 Code（换行/超长/空格）与缺失 `ResponseMetadata`（合法 Code/非 str Code/空 response）；真实 boto3 中文 key 百分号编码与 OSS virtual-host URL。
+- 重跑/幂等/覆盖：**沿用上一轮**（`test_delivery_docs_storage.py` 本轮同进程全部通过；覆盖写、改名保旧、不删除无回归）。
+- 命中迁移/破坏性删除/回滚：**不适用**（本轮无迁移、无删除逻辑、无真实 OSS 写入）。
+- 未实证：真实 OSS 桶与真实网络往返（按边界只拦截网络层）；真实 403 AccessDenied（以构造 `ClientError` 验证日志字段）；生产 OSS 账号权限与正式环境配置。
+
+### notes 区（给队长）
+
+- **无新 FAIL、无 BLOCKED**；T03 FAIL-1/FAIL-2 均已实证转绿，T04 命名统一按 01-spec 实现且测试覆盖完整。未改任何生产实现；未改 `conftest.py`、`delivery-sync.test.js`；未 commit/push。
+- **额外发现并更新的旧断言**：除 ② notes 列出的 `test_cov_recordings_read.py`（7）、`test_merge_export_features.py`（2）、`test_word_downloads_unchanged.py`（3）外，`tests/test_transcript_template_header_vtt.py::test_download_txt_with_header` 仍断言 `filename="Weekly_WebVTT.txt"`（模板名进入文件名），已更新为统一命名并固定 fixture 时间；全 tests grep 其余 `_formatted`/模板名/`summary-` 断言仅剩 `test_word_download_helpers.py` 对通用响应的合成名称单测（不受影响，49 passed）。
+- `test_delivery_sync_logging.py` 防御用例断言精确日志行白名单（`recording id`/`kind`/`ClientError`/安全 `error_code`/`http_status`），非法 Code 不回显；缺失 `ResponseMetadata` 时合法 Code 仍以 `error_code=` 输出、无 `http_status`，不报错。
+- `test_download_filename_unified.py` 为新文件（260 行）；`test_cov_recordings_read.py` 等既有大文件仅就地更新受影响断言；未新增依赖/未改 `package.json`。
+- Vitest 临时目录 `<temp>`（复制自本机 bun 缓存的 vitest 4.1.11 及 42 个依赖包、临时 config）在仓库外，运行后已删除；仓库内无 `node_modules`/临时文件。
+- 已知基线 8 条失败（2 音频 Windows 文件占用 + 1 `test_no_local_file_size_formatter` + 5 `test_secret_env` 子进程环境）与上一轮/T04 notes 一致，建议沿用既有豁免说明。
+
+---
+
+## T05 验收（2026-12-26）
+
+> 任务：`dispatch` `{active_role: tester, ticket: T05, round: 0, task: t05_verify}`；范围：T05 重复上传检测（后端 `head_object` 比较 `ContentLength`+`ETag` 跳过 `put_object` / 前端 `duplicate` 状态与文案 / 8 locale / 真实 boto3 适配）＋本 feature 全部测试同进程＋指定回归＋Vitest。
+> 测试口径：**非**纯前端 UI 类（后端存储写入行为 + 真实 boto3 网络层拦截 + 前端 composable 状态逻辑 + locale/模板标记契约）；本轮未跑浏览器核对，未新增前端布局测试；模板新增 `data-delivery-sync-duplicate-hint`/`data-delivery-sync-duplicate-count` 仅做服务端渲染 HTML 标记存在断言（见「未覆盖项」）。
+> 结论：**通过**。后端 T05 行为（相同跳过、不同覆盖、head 缺失/异常回落、全部/部分 unchanged、失败隔离、既有校验不被绕过、ETag 引号/大小写）全部实证；真实 boto3 适配 HEAD→PUT 并新增 HEAD 命中不 PUT；前端 Vitest **15 passed**；本 feature 9 文件同一 pytest 进程 **306 passed / 0 failed**；指定回归 8 文件 **295 passed / 6 failed**（6 条均已知 Windows/既有基线）；**无新 FAIL / BLOCKED**。
+> 变更边界：仅改 `tests/` 下测试文件（`delivery_sync_support.py`、`test_delivery_docs_storage.py`、`test_delivery_docs_storage_real.py`、`test_delivery_docs_contract.py`、`test_delivery_sync_service.py`、`test_delivery_sync_routes.py`、`test_delivery_sync_logging.py`）、`static/js/modules/composables/delivery-sync.test.js` 与本报告；**未改生产实现**、未改 `conftest.py`；未 commit/push；未真实网络/未写真实 OSS；测试仅用假值（`docs-test-bucket`、`oss-test.aliyuncs.com`、`fake-access-key`、`fake-secret-key` 等）；Vitest 临时依赖目录位于仓库外且用完已删除。
+
+### 用例矩阵（T05）
+
+| 项 | 用例（文件::用例） | 结果 |
+|---|---|---|
+| 后端：同内容已存在（HEAD 返回相同 ContentLength+ETag）→ 不调用 put、`unchanged`、code None | `tests/test_delivery_docs_storage.py::test_repeated_identical_sync_is_unchanged_without_put`；`tests/test_delivery_sync_service.py::test_repeated_sync_reports_unchanged_with_ok_true_and_writes_changed_only` | **PASS** |
+| 后端：不同内容（同大小不同 ETag / 大小不同）→ 照常 put、`saved` 覆盖 | `tests/test_delivery_docs_storage.py::test_same_size_different_etag_is_saved_and_overwritten`、`test_different_size_content_is_saved_and_overwritten`、`test_head_metadata_mismatch_or_malformed_falls_back_to_put[length-smaller/length-bigger/etag-mismatch]` | **PASS** |
+| 后端：head 缺失/无 `head_object`/抛异常（404、403 AccessDenied、RuntimeError、Timeout）/返回非 dict → 回落 put 且不记日志 | `tests/test_delivery_docs_storage.py::test_missing_key_head_404_falls_back_to_put`、`test_missing_or_non_callable_head_falls_back_to_put`、`test_head_exception_falls_back_to_put_and_is_not_logged[404-client-error/403-access-denied/runtime-error/timeout]`、`test_non_dict_head_response_falls_back_to_put[none/list/str/int]` | **PASS** |
+| 后端：全部 unchanged → code None；部分 unchanged + 部分 saved → code None 且逐文档状态正确 | `tests/test_delivery_docs_storage.py::test_repeated_identical_sync_is_unchanged_without_put`、`test_repeated_sync_overwrites_the_changed_document_and_skips_the_rest`；`tests/test_delivery_sync_service.py::test_repeated_sync_reports_unchanged_with_ok_true_and_writes_changed_only` | **PASS** |
+| 后端：有任一 failed 时仍 `delivery_sync_document_failed`（含其余 unchanged） | `tests/test_delivery_docs_storage.py::test_failed_write_with_unchanged_other_still_returns_document_failed`；既有 `test_put_exception_only_affects_its_document`、invalid/oversize 用例 | **PASS** |
+| 后端：重复文件名/超限（文档 >1MiB、key >1023 字节）/非法 key/空内容/非法 kind 校验不被 head 绕过（不进入 head） | `tests/test_delivery_docs_storage.py::test_duplicate_filenames_fail_even_when_head_would_match`、`test_oversized_document_fails_even_when_head_would_match`、`test_validation_failures_never_reach_head[bad-filename/bad-date-dir/blank-content/bad-kind]`、`test_key_over_byte_limit_fails_without_write` | **PASS** |
+| 后端：ETag 带引号/大写/无引号均可识别；畸形元数据（bool/str length、null/int ETag、缺字段）回落 put | `tests/test_delivery_docs_storage.py::test_etag_quotes_and_case_are_ignored[quoted/quoted-upper/unquoted/unquoted-upper]`、`test_head_metadata_mismatch_or_malformed_falls_back_to_put[9 参数]` | **PASS** |
+| 既有重复同步用例按新语义调整；`FakeDocsClient` 可配置 head；日志用例显式走 head 回落 | `tests/test_delivery_docs_storage.py::test_repeated_sync_overwrites_the_changed_document_and_skips_the_rest`（原 `test_repeated_sync_overwrites_the_same_key` 拆分/更新）；`tests/delivery_sync_support.py::FakeDocsClient`（默认按内存对象模拟 HEAD，`head_enabled`/`head_error`/`head_response` 可配）；`tests/test_delivery_sync_logging.py::test_write_logs_never_expose_filename_key_content_bucket_or_exception_text`（`head_enabled=False` 走回落 put） | **PASS** |
+| 真实 boto3：HEAD 404 → PUT（编码 path/Content-Type/UTF-8 body/无 aws-chunked） | `tests/test_delivery_docs_storage_real.py::test_real_boto3_head_miss_then_put_path_content_type_utf8_body_and_no_aws_chunked` | **PASS** |
+| 真实 boto3：HEAD 返回正确 ContentLength+ETag → 只发 HEAD 不发 PUT、unchanged | `tests/test_delivery_docs_storage_real.py::test_real_boto3_head_hit_with_same_content_sends_no_put` | **PASS** |
+| locale：8 语言 `deliverySync.status.duplicate`/`duplicateHint`/`duplicateCount` 存在、键集一致、占位符 `{{count}}`（无单花括号）；`server.apiError.*` 8 码不变 | `tests/test_delivery_docs_contract.py::test_every_locale_has_duplicate_status_hint_and_count_placeholder`、`test_every_locale_has_exactly_the_eight_delivery_error_codes`、`test_storage_context_text_for_not_configured_and_document_failed` | **PASS** |
+| service/routes：`unchanged` 透传、`ok=true` 与 documents 状态；既有失败码断言保持 | `tests/test_delivery_sync_service.py::test_repeated_sync_reports_unchanged_with_ok_true_and_writes_changed_only`；`tests/test_delivery_sync_routes.py::test_repeated_send_returns_ok_true_with_unchanged_documents`、`test_index_includes_duplicate_result_markers`；既有 `test_results_shape_ordering_localized_errors_and_no_leaks`、`test_every_stable_code_is_mapped_to_a_localized_message` 等 | **PASS** |
+| 前端 Vitest：全部 unchanged → `duplicate` 标签/样式类；部分 unchanged/空 or 缺失 documents → `success`；`duplicateCount`；duplicate 行不参与失败重试 | `static/js/modules/composables/delivery-sync.test.js::shows duplicate status and counts when every document is unchanged`、`treats a mix of unchanged and saved documents as a success`、`keeps ok responses without documents as success, not duplicate`、`counts duplicate rows and never retries them`；更新 `labels statuses and failed kinds in the user language`；TRANSLATIONS 新增 3 键 | **PASS** |
+| 本 feature 全部 9 文件同一 pytest 进程 | 见下命令 1 | **306 passed / 0 failed** |
+| 指定回归 8 文件同一 pytest 进程 | 见下命令 2 | **295 passed / 6 failed（均既有基线）** |
+| Vitest 全部 delivery-sync 相关 | 见下命令 3 | **15 passed / 0 failed** |
+| 红线 C1/C2（本轮改动） | 新增/改动测试仅用假值（`docs-test-bucket`、`oss-test.aliyuncs.com`、`fake-access-key`、`fake-secret-key` 等）；无本机绝对路径/用户名/真实地址/真实桶名/密钥；报告脱敏 | **PASS** |
+
+### 执行命令与关键输出摘要
+
+环境：Windows 11 + Git Bash；`<venv-python>`=主工作区 `.venv` Python 3.12.8（boto3/botocore 1.45.8、pytest 9.2.0）；Node v24.21.0；bun 1.4.3（仅用于从本机缓存离线复制 Vitest 依赖）。所有 pytest 在 `<workspace>`（分支 `feat/delivery-sync-oss`，HEAD=1bba6fa + 未提交 T05 改动）下运行，经 stdin 注入 POSIX shim（`fcntl.flock`/`os.geteuid`/`os.O_NOFOLLOW`，不落盘），`PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 PYTHONIOENCODING=utf-8`。
+
+1. **本 feature 全部 9 文件（同一 pytest 进程）**：
+   ```
+   <venv-python> - -q -W ignore --tb=short -rf \
+     tests/test_delivery_docs_storage.py tests/test_delivery_docs_storage_real.py \
+     tests/test_delivery_docs_contract.py tests/test_delivery_sync_documents.py \
+     tests/test_delivery_sync_service.py tests/test_delivery_sync_routes.py \
+     tests/test_delivery_sync_logging.py tests/test_delivery_sync_summary_errors.py \
+     tests/test_delivery_sync_title_fallback.py
+   → 306 passed in 12.16s
+   ```
+   分文件收集数：`docs_storage` 139（原 106）、`docs_storage_real` 2（原 1）、`docs_contract` 4（原 3）、`documents` 68、`service` 18（原 17）、`routes` 57（原 55）、`logging` 10、`summary_errors` 2、`title_fallback` 6，合计 306。
+
+2. **指定回归 8 文件（同一 pytest 进程）**：
+   ```
+   <venv-python> - -q -W ignore --tb=short -rf \
+     tests/test_download_filename_unified.py tests/test_cov_storage_s3.py \
+     tests/test_localization.py tests/test_env_config_contract.py \
+     tests/test_audit_log_coverage.py tests/test_secret_env.py \
+     tests/test_log_content.py tests/test_oss_import_date_dir.py
+   → 6 failed, 295 passed in 23.67s
+   ```
+   分文件收集数：`download_filename_unified` 16、`cov_storage_s3` 58、`localization` 94（1 既有基线失败）、`env_config_contract` 10、`audit_log_coverage` 10、`secret_env` 67（5 既有环境失败）、`log_content` 17、`oss_import_date_dir` 29，合计 301。6 条失败均为已知基线（见下），与 T05 改动无关。
+
+3. **Vitest**（未向仓库安装依赖；从本机 bun 缓存离线解析 `vitest@4.1.11` 及其 51 个依赖到仓库外临时目录 `<temp>`，临时 config 与待测文件副本放 `<temp>`，`vite` 选 7.3.6，运行后整目录已删除）：
+   ```
+   node <temp>/node_modules/vitest/vitest.mjs run --config <temp>/vitest.config.mjs
+   → Test Files  1 passed (1)
+   → Tests       15 passed (15)    Duration 688ms
+   ```
+   仅 `static/js/modules/composables/delivery-sync.test.js` 与 delivery-sync 相关（全仓库 `grep delivery-sync|deliverySync --include=*.test.js` 仅此 1 个文件）。
+
+### 真实 boto3 用例证据（假 OSS endpoint，仅拦截网络层）
+
+- 构造：`S3StorageBackend(bucket='docs-test-bucket', region='us-east-1', endpoint_url='https://oss-test.aliyuncs.com', access_key_id='fake-access-key', secret_access_key='fake-secret-key', use_path_style=False, verify_ssl=False)`；`_is_aliyun_oss_endpoint` 为 True，走与生产相同的 OSS 分支（`request_checksum_calculation='when_required'`、`virtual` addressing）。
+- 拦截：`monkeypatch.setattr(URLLib3Session, 'send', fake_send)`，并将 `socket.getaddrinfo`/`socket.create_connection` 替换为抛 `AssertionError`，确保无真实 DNS/HTTP。
+- HEAD 404 场景（`test_real_boto3_head_miss_then_put_path_content_type_utf8_body_and_no_aws_chunked`）：
+  - 请求序列恰为 `HEAD, PUT, HEAD, PUT`；HEAD/PUT 均指向 `https://docs-test-bucket.oss-test.aliyuncs.com/recordings-docs/2026-12-24/r1-20261224T060222123456Z/<UTF-8 百分号编码中文文件名>`；中文路径已 percent-encode。
+  - PUT 请求头：`Content-Type: text/markdown; charset=utf-8`；无 `x-amz-acl`；无 `Content-Encoding: aws-chunked`、无 `STREAMING-*` 的 `x-amz-content-sha256`、无 `x-amz-trailer`、无 `Transfer-Encoding: chunked`；请求体恰为文档 UTF-8 字节（非 chunk 帧）。
+  - 结果：`documents == [{'kind':'transcript','status':'saved'}, {'kind':'summary','status':'saved'}]`，`code is None`。
+- HEAD 命中场景（`test_real_boto3_head_hit_with_same_content_sends_no_put`）：
+  - fake HEAD 按 URL 路径（编码后 key）返回已存对象的 `Content-Length` 与带引号的 MD5 `ETag`。
+  - 请求序列仅 `HEAD, HEAD`（2 次），无任何 PUT；请求体均为空；结果 `['unchanged', 'unchanged']`，`code is None`。
+
+### 已知环境/基线失败（不计入本轮回归）
+
+| 用例 | 原因 | 归属 |
+|---|---|---|
+| `test_localization.py::test_no_local_file_size_formatter` | `src/api/api_v1.py:100` 既有基线问题（本轮未触碰） | 既有基线 |
+| `test_secret_env.py::test_the_secrets_read_at_import_time_come_from_their_files` | 子进程 Python 无 `fcntl`（Windows；主进程 shim 不进入子进程） | 既有环境 |
+| `test_secret_env.py::test_the_entrypoint_creates_the_admin_with_a_password_file_too[3 params]` | `bash -c` 在本机 MSYS 环境返回 1（空 stderr），非业务逻辑 | 既有环境 |
+| `test_secret_env.py::test_a_real_start_with_a_missing_key_file_exits_without_a_traceback` | 子进程 `import src.app` 无 `fcntl` | 既有环境 |
+
+（与上一轮/T04 基线一致；上一轮的 2 条 Windows 音频文件占用用例 `test_cov_recordings_read.py::test_audio_*` 本轮未纳入回归集合。）
+
+### 数据形态覆盖
+
+- **已实证**：
+  - 相同内容（正确 `ContentLength` + MD5 ETag）→ 全部 unchanged、无 put、对象与键集合不变；
+  - 同大小但不同 ETag、不同大小不同内容、以及强制 head 返回“ETag 匹配但长度不匹配/长度匹配但 ETag 不匹配”→ 覆盖写并 `saved`；
+  - HEAD 404 / 403 AccessDenied `ClientError` / RuntimeError / Timeout / 无 `head_object` / 非可调用 / 返回非 dict / 畸形元数据（bool 或 str 的 ContentLength、`ETag: None`/int、缺字段）→ 回落 put（且不产生 delivery_docs_storage 日志）；
+  - 部分 unchanged + 部分 saved（transcript unchanged、summary saved 与反向）→ code None、逐文档状态正确；部分 unchanged + failed → 仍 `delivery_sync_document_failed`；
+  - 重复文件名（预置匹配对象）→ 两份均 failed、不调用 head/put；超限文档（预置 >1MiB 匹配对象）→ failed、不调用 head/put；key >1023 字节/非法 filename/date_dir/空内容/非法 kind → failed、不进入 head；
+  - ETag 形式：`"md5"`、`"MD5"`、`md5`、`MD5` 均识别为 unchanged；
+  - 真实 boto3 中文 key 百分号编码、OSS virtual-host URL、HEAD→PUT 序列、无 aws-chunked；HEAD 命中仅 HEAD。
+- **重跑/幂等**：`test_repeated_identical_sync_is_unchanged_without_put` 与 service/routes 重复同步用例实证二次/三次同步不新增 put、不改对象、不删除；元数据基线（对象内容/键集合）未被覆盖；head 不可用时回落 put 覆盖同 key（`test_write_logs...`）。
+- **命中迁移/破坏性删除/回滚演练**：**不适用**（T05 无数据迁移、无删除逻辑、无真实 OSS 写入）。
+- **未实证**：真实 OSS 桶与真实网络往返；真实 OSS HEAD 403 响应（以构造 `ClientError` 覆盖）；分片上传对象（ETag 非内容 MD5）时的真实行为（按设计比较不匹配则照常 put 覆盖，未实测真实分片 ETag）；浏览器 DOM 渲染 duplicate 提示行/汇总计数（见未覆盖项）。
+
+### FAIL 明细 / 复现步骤
+
+- 本轮 **无新增 FAIL**、无 BLOCKED。6 条失败全部为既有 Windows/基线问题（见上表）。
+
+### 未覆盖项
+
+- 真实 OSS 桶/网络往返与真实 HEAD 403 `AccessDenied` 响应（按边界只拦截网络层 + 构造 ClientError）。
+- 前端 UI 浏览器核对：duplicate 行提示 `data-delivery-sync-duplicate-hint`、汇总 `data-delivery-sync-duplicate-count` 仅做服务端渲染 HTML 标记存在断言（`test_index_includes_duplicate_result_markers`）与 composable 逻辑测试；未用真实浏览器核对渲染/样式/窄宽度（本轮任务范围未要求浏览器；如需视觉证据请队长另行派单）。
+- 模板选择器无独立 DOM 组件测试（仓库现有 Vitest 为纯 composable/node 环境，jsdom 不计算布局）。
+
+### notes 区（给队长）
+
+- **无新 FAIL、无 BLOCKED**；T05 后端/前端/locale/真实 boto3 用例全部通过。未改任何生产实现；未改 `conftest.py`；未 commit/push；未做真实网络/真实 OSS 写入；测试仅用假值。
+- 测试改动摘要：
+  - `tests/delivery_sync_support.py`：`FakeDocsClient` 新增按内存对象模拟的 `head_object`（缺失 key 抛 404 `ClientError`，返回 `{ContentLength, ETag: "<md5>"}`），并提供 `head_enabled`/`head_error`/`head_response` 可配置开关；`put_object` 返回对应 MD5 ETag。既有无关用例（fresh backend 无对象 → HEAD 404 → PUT）仍稳定。
+  - `tests/test_delivery_docs_storage.py`：原 `test_repeated_sync_overwrites_the_same_key` 按新语义拆为 `test_repeated_identical_sync_is_unchanged_without_put` 与 `test_repeated_sync_overwrites_the_changed_document_and_skips_the_rest`；新增 32 条（含参数化）覆盖同内容跳过、同大小/不同大小覆盖、head 404/403/异常/缺失/非 dict/畸形回落、ETag 引号/大小写、失败隔离、校验不被绕过。
+  - `tests/test_delivery_docs_storage_real.py`：`fake_send` 按 method 响应（HEAD 404 → PUT 200），断言 HEAD/PUT 序列与既有 PUT 编码 path/Content-Type/UTF-8 body/无 aws-chunked；新增真实 boto3 HEAD 命中不 PUT 用例。
+  - `tests/test_delivery_docs_contract.py`：新增 8 locale 新键一致性 + `{{count}}` 占位符（排除单花括号）断言；既有 8 个 apiError 码与存储语境断言保持不变并通过。
+  - `tests/test_delivery_sync_service.py` / `tests/test_delivery_sync_routes.py`：新增 repeated sync unchanged/partial 状态与 `ok=true` 断言；routes 增加 index 模板 duplicate 标记断言；既有失败码断言保持。
+  - `tests/test_delivery_sync_logging.py`：`test_write_logs_never_expose_...` 在第二次写入前设 `head_enabled=False`，确保走 head 回落 put 的失败日志路径（不再因相同内容 unchanged 跳过 put 而漏测日志）。
+  - `static/js/modules/composables/delivery-sync.test.js`：TRANSLATIONS +3 键；新增 4 条用例（all unchanged → duplicate/标签/样式类/计数、混合 → success、空/缺失 documents → success、duplicate 不参与重试且计数正确），并更新状态标签/样式断言。
+- 观察：`_head_object` 对任何异常（含 403 AccessDenied）都静默回落 put 且不单独记日志；测试已验证符合 T05 notes 约定。若 head 成功但 put 失败，仍按既有 `_log_exception` 记录安全字段。
+- 如平台侧/用户要求页面级「请勿重复上传」提示的浏览器证据，可另行派浏览器核对任务（当前仅 Vitest + 模板标记 + 既有路由渲染）。
+
+

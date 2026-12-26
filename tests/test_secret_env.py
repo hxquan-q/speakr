@@ -234,6 +234,8 @@ def test_only_the_listed_secrets_have_the_file_form(env, tmp_path):
     assert 'TENCENT_SECRET_ID' not in SECRET_NAMES
     # The session key file has its own meaning (src/utils/security.py).
     assert 'SECRET_KEY' not in SECRET_NAMES
+    # The old delivery-platform HTTP API key is no longer a secret setting.
+    assert 'DELIVERY_PLATFORM_API_KEY' not in SECRET_NAMES
     assert len(set(SECRET_NAMES)) == len(SECRET_NAMES)
 
 

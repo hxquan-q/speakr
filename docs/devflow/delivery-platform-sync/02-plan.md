@@ -144,3 +144,5 @@ src/services/oss_import.py（_object_summary 增 'date_dir'）
 - **T01 后端**（新 5 模块 + `app.py`/`recordings.py`/`audit.py`/`secret_env.py`/`oss_import.py`/`env.example` + locale 错误码）：AC-1（后端权限/入口变量）、AC-2、AC-3、AC-4、AC-5、AC-7（服务字段）、AC-8、AC-9。
 - **T02 前端**（新弹窗模板/composable + 详情/批量入口 + OSS 日期显示 + `app.modular.js`/`index.html` 接线 + 8 locale 文案）：AC-1（前端入口）、AC-6、AC-7（弹窗显示）、AC-8（文案）。
 - 依赖：T01 → T02（串行）。两票 `tdd: false`；测试由 ③ 在 testing 阶段补齐（见 §5）。
+
+补充（2026-12-26 方案变更）：模块 `delivery_platform_client` 由 `delivery_docs_storage` 取代（直写对象存储 `recordings-docs/<date_dir>/<recording_uid>/<filename>`，平台只读）；配置只留 `DELIVERY_PLATFORM_ENABLED`，错误码保留 8 个。完整规则见 `01-spec.md`「方案变更（2026-12-26）」节与 `03-tickets/T03.md`。
