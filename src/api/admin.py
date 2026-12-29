@@ -80,6 +80,7 @@ def admin():
         return redirect(url_for('admin.group_management'))
 
     # Full admins only get here
+    from src.config.prompts import DEFAULT_SUMMARY_PROMPT
     user_language = current_user.ui_language if current_user.is_authenticated and current_user.ui_language else 'en'
     return render_template('admin.html',
                          title='Admin Dashboard',
@@ -87,6 +88,7 @@ def admin():
                          groups_title=translate('nav.groupManagement', user_language),
                          inquire_mode_enabled=ENABLE_INQUIRE_MODE,
                          global_retention_days=_self.GLOBAL_RETENTION_DAYS,
+                         admin_default_summary_prompt=DEFAULT_SUMMARY_PROMPT,
                          is_group_admin_only=False,
                          user_language=user_language)
 

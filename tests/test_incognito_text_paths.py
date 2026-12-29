@@ -128,8 +128,29 @@ def test_the_summary_is_asked_in_the_users_output_language_when_one_is_set(world
         proc.generate_incognito_summary(TRANSCRIPT, user=world.user(output_language=language))
     [call] = model.calls
     assert ("You MUST provide the summary in German." in call["user"]) == told
-    assert ("You MUST generate the entire summary in German." in call["system"]) == told
+    # R1-F1 / AC-4: the system message asks for the summary body in the output
+    # language (never the unqualified "entire summary") and keeps the
+    # conditional section-heading rule.
+    assert ("summary body in German" in call["system"]) == told
+    assert ("entire summary" in call["system"].lower()) is False
+    if told:
+        assert "heading" in call["system"].lower(), (
+            "the system language instruction must keep the section-heading rule"
+        )
     assert ("MUST" in call["system"]) == told
+    # R1-F1: the incognito system message must not demand the entire summary in
+    # the output language without a heading exception (the fixed section headings
+    # are not translated).
+    if told:
+        import re
+        assert not re.search(
+            r"entire\s+summary\s+in\s+german(?![\s\S]{0,80}heading)",
+            call["system"],
+            re.IGNORECASE,
+        ), "the system message must not demand the entire summary without a heading exception"
+        assert "heading" in call["user"].lower(), (
+            "the user directive must keep the fixed section headings untranslated"
+        )
 
 
 @pytest.mark.parametrize("limit,sent", [(20, TRANSCRIPT[:20]), (-1, TRANSCRIPT), (None, TRANSCRIPT)])

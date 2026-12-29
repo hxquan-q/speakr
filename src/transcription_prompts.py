@@ -35,6 +35,18 @@ def shared_user_prefix(transcript_text):
 # Backwards-compatible private name.
 _shared_user_prefix = shared_user_prefix
 
+# Appended to every summary output-language instruction. It is conditional so it
+# never imposes the shipped seven-section headings on a custom prompt: when the
+# summarization instructions define fixed section headings (as the default
+# prompt does for Chinese / any other language), those headings are kept exactly
+# as specified and not translated; otherwise headings follow the output language
+# with the summary. Title prompts have no fixed headings and do not use this.
+_HEADING_RULE_NOTE = (
+    "If the summarization instructions define fixed section headings, keep "
+    "them exactly as specified and do not translate them; otherwise translate "
+    "headings with the summary."
+)
+
 
 def build_user_content(prompt_text, transcript_text, prefix_cache_optimized, cache_breakpoints):
     """User-message content for a prompt that may start with the shared prefix.
@@ -202,17 +214,19 @@ def build_incognito_summary_prompt(transcript_text, summarization_instructions,
     without the context section and without the prefix-cache variants.
     """
     language_directive = (
-        f"IMPORTANT: You MUST provide the summary in {user_output_language}."
+        f"IMPORTANT: You MUST provide the summary in {user_output_language}. "
+        f"{_HEADING_RULE_NOTE}"
         if user_output_language else ""
     )
 
     system_message_content = (
-        "You are an AI assistant that generates comprehensive summaries for "
-        "meeting transcripts. Respond only with the summary in Markdown format."
+        "You are an AI assistant that summarizes meeting transcripts. "
+        "Respond only with the summary in Markdown format."
     )
     if user_output_language:
         system_message_content += (
-            f" You MUST generate the entire summary in {user_output_language}."
+            f" You MUST write the summary body in {user_output_language}. "
+            f"{_HEADING_RULE_NOTE}"
         )
 
     prompt_text = f"""Transcription:
@@ -231,7 +245,11 @@ Summarization Instructions:
 def build_summary_prompt(transcript_text, context_section, summarization_instructions,
                          user_output_language, prefix_cache_optimized):
     """Return (system_message_content, prompt_text) for summary generation."""
-    language_directive = f"IMPORTANT: You MUST provide the summary in {user_output_language}. The entire response must be in {user_output_language}." if user_output_language else ""
+    language_directive = (
+        f"IMPORTANT: You MUST provide the summary in {user_output_language}. "
+        f"{_HEADING_RULE_NOTE}"
+        if user_output_language else ""
+    )
 
     if prefix_cache_optimized:
         # Shared-prefix layout: the system message and the user-message bytes
@@ -242,9 +260,9 @@ def build_summary_prompt(transcript_text, context_section, summarization_instruc
         system_message_content = SHARED_LLM_SYSTEM_MSG
         suffix_parts = [
             (
-                "Task: produce a comprehensive Markdown summary of the "
-                "transcript above. Output raw Markdown only -- no code fences, "
-                "no preamble, no commentary."
+                "Task: produce a Markdown summary of the transcript above "
+                "following the Summarization Instructions exactly. Output raw "
+                "Markdown only -- no code fences, no preamble, no commentary."
             ),
             "",
             context_section,
@@ -255,16 +273,20 @@ def build_summary_prompt(transcript_text, context_section, summarization_instruc
         if user_output_language:
             suffix_parts.append("")
             suffix_parts.append(
-                f"Language Requirement: You MUST write the entire summary "
-                f"in {user_output_language}. This is mandatory."
+                f"Language Requirement: You MUST write the summary body "
+                f"in {user_output_language}. {_HEADING_RULE_NOTE} "
+                f"This is mandatory."
             )
         prompt_text = shared_user_prefix(transcript_text) + "\n".join(suffix_parts)
     else:
         # Build SYSTEM message: Initial instructions + Context + Language
-        system_message_content = "You are an AI assistant that generates comprehensive summaries for meeting transcripts. Respond only with the summary in Markdown format. Do NOT use markdown code blocks (```markdown). Provide raw markdown content directly."
+        system_message_content = "You are an AI assistant that summarizes meeting transcripts. Respond only with the summary in Markdown format. Do NOT use markdown code blocks (```markdown). Provide raw markdown content directly."
         system_message_content += f"\n\n{context_section}"
         if user_output_language:
-            system_message_content += f"\n\nLanguage Requirement: You MUST generate the entire summary in {user_output_language}. This is mandatory."
+            system_message_content += (
+                f"\n\nLanguage Requirement: You MUST generate the summary body in "
+                f"{user_output_language}. {_HEADING_RULE_NOTE} This is mandatory."
+            )
 
         # Build USER message: Transcription + Summarization Instructions + Language Directive
         prompt_text = f"""Transcription:

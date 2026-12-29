@@ -1,0 +1,250 @@
+{
+  "schema_version": 1,
+  "axis": "spec",
+  "feature": "summary-prompt-redesign",
+  "reviewed_at": "2026-12-28T09:55:00+08:00",
+  "review_base": "62028f1926cc88e0cba91929aac06b19b2e05374",
+  "scope_source": "git+fixes+notes",
+  "sources": [
+    "docs/devflow/summary-prompt-redesign/01-spec.md",
+    "docs/devflow/summary-prompt-redesign/00-requirement.md",
+    "docs/devflow/summary-prompt-redesign/04-impl/T01-notes.md",
+    "docs/devflow/summary-prompt-redesign/05-tests.md",
+    "docs/devflow/summary-prompt-redesign/06-review-fixes.md",
+    "docs/devflow/summary-prompt-redesign/06-review-spec-R1.json",
+    "docs/devflow/summary-prompt-redesign/06-review-logic-R1.json",
+    "docs/devflow/summary-prompt-redesign/STATE.md",
+    "docs/devflow/CONSTRAINTS.md"
+  ],
+  "summary": {
+    "acs_checked": 8,
+    "not_do_checked": 3,
+    "files_in_scope": 31
+  },
+  "file_verdicts": [
+    {
+      "path": "src/config/prompts.py",
+      "status": "reviewed",
+      "reason": "84 lines. DEFAULT_SUMMARY_PROMPT compared by script with 01-spec 新提示词草案: EXACT_MATCH, 2712 chars. Seven sections in order; Chinese/English fixed headings rule; Meeting Time fields/date-only/not-specified/no-invention; Key Points short paragraphs (no 'short bullets', no word floor); Speakers list + one-or-two-sentence per speaker; Suggestions advice-not-facts; short-recording replaces seven sections; substantial-meeting detail rule; no word limit. Only constant/comment changed; no control flow."
+    },
+    {
+      "path": "src/transcription_prompts.py",
+      "status": "reviewed",
+      "reason": "302 lines. _HEADING_RULE_NOTE (44-48) is conditional wording; applied in incognito user/system (216-230), off-mode user directive (248-252), prefix-cache suffix (273-279), off-mode system (285-289). No 'entire response/summary' remains in any summary path. SHARED_LLM_SYSTEM_MSG SHA prefix 598c9fc97c8b5b65 equals review_base; shared_user_prefix equal; build_title_prompt/build_user_content/build_transcript_prompt_parts code unchanged. Direct builder calls with default/custom prompts and French/Chinese/German/None verified: custom prompt gets no default Chinese/English heading names. R1-F1/R1-F2 fixed."
+    },
+    {
+      "path": "src/api/admin.py",
+      "status": "reviewed",
+      "reason": "3063 lines (F5 user-approved waiver). Only admin() lines 83 and 91 changed (+2/-0): local import DEFAULT_SUMMARY_PROMPT and keyword admin_default_summary_prompt=DEFAULT_SUMMARY_PROMPT; admin() is the only renderer of admin.html; no other logic/env change."
+    },
+    {
+      "path": "templates/admin.html",
+      "status": "reviewed",
+      "reason": "3306 lines (F5 waiver). Only admin-bootstrap JSON adds 'adminDefaultSummaryPrompt': admin_default_summary_prompt at line 76 (+1/-0); preview fallback line 1939 unchanged and resolves to new default. Static preview paragraph lines 1918-1925 still has old comprehensive/entire wording, covered by the documented known-residual (01-spec 不改的内容, 06-review-fixes 已知残留)."
+    },
+    {
+      "path": "static/js/admin/main.js",
+      "status": "reviewed",
+      "reason": "3891 lines (F5 + R1-F4 user-approved waiver expansion). +4/-7: old hardcoded originalDefaultPrompt template removed; line 1396 now const originalDefaultPrompt = pageData.adminDefaultSummaryPrompt (no '|| \"\"', R1-F4 done); loadDefaultPrompt 2947 keeps boundary fallback (R1-F5 keep); reset 3053 and template preview 1939 use new default; bootstrap key always injected by admin.html:76 from admin.py:91; no old template strings; syntax per 05-tests node --check OK."
+    },
+    {
+      "path": "static/js/account/main.js",
+      "status": "reviewed",
+      "reason": "Not modified vs review_base; SYSTEM_PROMPT_TEMPLATE static preview at lines 386-394 still has old comprehensive/entire wording, explicitly kept as known residual per 01-spec 不改的内容 and 06-review-fixes; does not affect generated prompts or AC."
+    },
+    {
+      "path": "tests/test_default_summary_prompt.py",
+      "status": "reviewed",
+      "reason": "360 lines. New R1-F7 test_speakers_lists_each_speaker_with_a_brief_summary and R1-F9 test_key_points_are_short_paragraphs_not_bullets match AC-1 R1-F6/F8 wording; existing AC-1/AC-2/AC-4/F2/F3/F4 assertions match spec; F7 finally snapshot restore retained; no misread found."
+    },
+    {
+      "path": "tests/test_prefix_cache_prompts.py",
+      "status": "reviewed",
+      "reason": "Assertions synced to neutralized summary system/suffix wording and AC-6a; shared-prefix byte-equality/breakpoints assertions kept; matches current implementation and fixture; no misread."
+    },
+    {
+      "path": "tests/test_transcription_prompts.py",
+      "status": "reviewed",
+      "reason": "356 lines. R1-F1/R1-F2 tests assert body language + no entire response/summary + conditional heading note; custom-prompt tests assert no default Chinese/English heading names; default prompt retains heading protection; helpers accept concrete or conditional wording; matches AC-4 revised text; no misread."
+    },
+    {
+      "path": "tests/test_incognito_text_paths.py",
+      "status": "reviewed",
+      "reason": "Line 128-151 updated old positive assertion at :131 to 'summary body in German', no unqualified 'entire summary in system, heading note in user/system; matches AC-4/R1-F1; remaining tests unchanged; no misread."
+    },
+    {
+      "path": "tests/fixtures/llm_messages/prefix_cache_layout.json",
+      "status": "reviewed",
+      "reason": "Independent leaf comparison vs review_base (112 leaves both): only 6 summary leaves changed (off/breakpoints_without_prefix_cache summary[0] and [1], prefix_cache summary[1], prefix_cache_with_breakpoints summary[1]/content/1/text); title/translation/speaker messages byte-identical; shared system message and shared prefix equal across modes and equal to base; matches 05-tests R1-F3."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/00-requirement.md",
+      "status": "reviewed",
+      "reason": "Line 42 reads 本地仓库根目录 (sanitized); rest is requirement history; no new redline identifiers."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/01-spec.md",
+      "status": "reviewed",
+      "reason": "AC-1/AC-4 revised per CP3 and R1; 新提示词草案 EXACT_MATCH with DEFAULT_SUMMARY_PROMPT; F5+R1-F4 waiver recorded; AC-7 SUMMARY_MAX_TOKENS=32000 matches STATE execution record; 不改的内容 lists template/account static preview. Non-blocking stale historical note at line 80 still says 写「未注明」 while AC-1 accepts natural translation (R1 noted); AC-1 authoritative."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/04-impl/T01-notes.md",
+      "status": "reviewed",
+      "reason": "Sections 4/5/6 match actual diff: R1-F1/F2/F4/F6/F8 code changes, waiver and line counts; no local paths/secrets; historical mentions of '|| \\'\\'' are prior-state records only."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/05-tests.md",
+      "status": "reviewed",
+      "reason": "CP3 R1 fix final verify section covers R1-F1..F9, fixture 6 summary leaves, target 5 files 59 passed, admin/F5 rescan; redline scan report claims PASS across 21 files (its pattern list does not include container names or host mount paths, so STATE.md:25 hit was missed). Manual E2E checklist lines 349/354/389/606/611 still say SUMMARY_MAX_TOKENS=8000 while 01-spec AC-7/STATE say 32000; stale test doc, reported as low finding."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/06-review-fixes.md",
+      "status": "reviewed",
+      "reason": "review_base 62028f19... single source, review_axis dual; fix_round=2 table rows R1-F1/F2/F3/F4/F5/F6/F7/F8/F9 map to actual fixes and waivers; known residual and AC-7 deferral match code/docs; line 36 uses generic 容器环境 wording."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/06-review-logic.json",
+      "status": "reviewed",
+      "reason": "Initial logic-axis artifact, read for de-dup; no conflicting conclusions."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/06-review-logic-R1.json",
+      "status": "reviewed",
+      "reason": "Parallel logic-axis R1 artifact: single medium _HEADING_RULE_NOTE unconditional matches business R1 #2; suggestion options A/B; current code implements conditional option A; no new logic-axis conflict."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/06-review-spec.json",
+      "status": "reviewed",
+      "reason": "Initial business artifact: original findings (admin.js originalDefaultPrompt, 00-requirement local drive path) were fixed by F5/F6 in earlier rounds; no remaining action."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/06-review-spec-R1.json",
+      "status": "reviewed",
+      "reason": "R1 business artifact: high wrong_impl (entire response/summary) and medium blast_radius (_HEADING_RULE_NOTE unconditional) are the basis of R1-F1/R1-F2; both verified fixed in current code."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/STATE.md",
+      "status": "reviewed",
+      "reason": "Dispatch reviewer fix_round=2 gate released; history consistent with fixes/verify. Finding: line 25 (added 08:07:58 after both R1 reviews) records production container name, host compose directory .env backup filename and <挂载路径> host mount path, violating C1/C2 doc sanitization (reported design_conflict high)."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/05-evidence/f5-admin-default-prompt-pc.png",
+      "status": "skipped",
+      "reason": "Evidence screenshot (PNG 1280x900), not code/doc; byte scan for username/Users/localhost/127.0.0.1/oss-/drive paths found no hits."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/05-evidence/f5-admin-default-prompt-375.png",
+      "status": "skipped",
+      "reason": "Evidence screenshot (PNG 375x812), not code/doc; same byte scan found no identifiers."
+    },
+    {
+      "path": "docs/devflow/QUEUE.md",
+      "status": "skipped",
+      "reason": "Captain board update, unrelated to this feature diff."
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/00-requirement.md",
+      "status": "skipped",
+      "reason": "Pre-existing dirty file from prior feature (line-ending only), excluded per fixes.md."
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/STATE.md",
+      "status": "skipped",
+      "reason": "Pre-existing dirty handoff doc from prior feature (captain handoff updates), excluded per fixes.md."
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic.json",
+      "status": "skipped",
+      "reason": "Pre-existing dirty file from prior feature (line-ending only), excluded."
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic-R1.json",
+      "status": "skipped",
+      "reason": "Pre-existing dirty file from prior feature (line-ending only), excluded."
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec.json",
+      "status": "skipped",
+      "reason": "Pre-existing dirty file from prior feature (line-ending only), excluded."
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json",
+      "status": "skipped",
+      "reason": "Pre-existing dirty file from prior feature (line-ending only), excluded."
+    },
+    {
+      "path": ".venv/**",
+      "status": "skipped",
+      "reason": "Untracked unignored virtualenv, not part of this feature (collapsed into one entry)."
+    }
+  ],
+  "fix_impact": {
+    "status": "ok",
+    "items": [
+      {
+        "path": "src/transcription_prompts.py",
+        "symbol": "_HEADING_RULE_NOTE (44-48); build_incognito_summary_prompt (216-230); build_summary_prompt off/prefix branches (248-289)",
+        "checked": "Callers: src/tasks/processing.py:981 (build_summary_prompt) and :3455 (build_incognito_summary_prompt); no other production callers. Direct builder exercise for French/Chinese/German/None with DEFAULT_SUMMARY_PROMPT and custom 'List the decisions only.': no 'entire response/summary' in any path; conditional note present; custom path has no default seven-section/Chinese/English heading names; default prompt keeps its own fixed heading rule. Title/translation/speaker builders untouched. 05-tests reports target 5 files 59 passed (not rerun here).",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/transcription_prompts.py",
+        "symbol": "SHARED_LLM_SYSTEM_MSG / shared_user_prefix / build_title_prompt / build_user_content / build_transcript_prompt_parts",
+        "checked": "SHARED_LLM_SYSTEM_MSG SHA256 prefix 598c9fc97c8b5b65 equals review_base; shared_user_prefix('X') equals review_base; builder functions byte-identical to base; shared-prefix consumers (translation src/services/transcription_translation.py:107, speaker_identification src/services/speaker_identification.py:127) use unchanged build_transcript_prompt_parts; fixture shared prefix equals base.",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/config/prompts.py",
+        "symbol": "DEFAULT_SUMMARY_PROMPT (33-62) and comment (14-32)",
+        "checked": "EXACT_MATCH with 01-spec 新提示词草案 (2712 chars). Consumers: src/init_db.py:1329, src/services/summary_prompt.py:166, src/tasks/processing.py:628 and :3453, src/api/auth.py:1336, src/api/admin.py:83. Context field labels Recording date / Recording time (local) match src/tasks/processing.py:928,933. String/comment only; no new env/config or control flow.",
+        "verdict": "ok"
+      },
+      {
+        "path": "static/js/admin/main.js",
+        "symbol": "originalDefaultPrompt (1396); consumers loadDefaultPrompt (2947), resetDefaultPrompt (3053), returned setup value (3693); templates/admin.html:1939 preview",
+        "checked": "templates/admin.html:76 always injects adminDefaultSummaryPrompt from src/api/admin.py:91 (only admin() renders admin.html); constant is non-empty; removing '|| \\'\\'' (R1-F4) leaves reads defined; saved override still wins; empty/missing saved value falls back to new default (R1-F5 keep); no old comprehensive template hits; node --check reported OK in 05-tests.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/fixtures/llm_messages/prefix_cache_layout.json",
+        "symbol": "6 summary leaves vs review_base (112 leaves both)",
+        "checked": "Independent leaf diff: /off/summary/0/content, /off/summary/1/content, /breakpoints_without_prefix_cache/summary/0/content, /breakpoints_without_prefix_cache/summary/1/content, /prefix_cache/summary/1/content, /prefix_cache_with_breakpoints/summary/1/content/1/text only; all title/translation/speaker leaves identical; shared system message equal across prefix modes and equal to base; shared prefix equal.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_default_summary_prompt.py / test_transcription_prompts.py / test_incognito_text_paths.py / test_prefix_cache_prompts.py",
+        "symbol": "R1-F3/F7/F9 assertions and :131 old positive assertion",
+        "checked": "New assertions match AC-1/AC-4 R1 wording (Speakers list + brief per-speaker summary; Key Points short paragraphs, no short bullets, no word floor; custom prompts not given default headings; off/incognito no entire response/summary; incognito German body+heading). No test misreads AC or accommodates old implementation; 05-tests reports 59 passed target 5 files.",
+        "verdict": "ok"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "type": "design_conflict",
+      "severity": "high",
+      "ref": "AC-6 | CONSTRAINTS C1/C2",
+      "spec_quote": "既有测试通过（Windows 既有基线失败除外）；修改文件物理行数 ≤500、控制流嵌套 ≤3 层；不违反 `docs/devflow/CONSTRAINTS.md` C1/C2（文档/代码/提交不含真实地址、端口、桶名、密钥、本机路径）。",
+      "path": "docs/devflow/summary-prompt-redesign/STATE.md",
+      "start_line": 25,
+      "end_line": 25,
+      "content": "新增（08:07:58 记入，晚于 R1 两轴复审，R1 未见过此条）：STATE.md 第 25 行把正式环境运维细节原样写进了会进仓库的文档——真实容器名 <容器名>、宿主机 compose 目录的 .env 实际备份文件名 <容器编排目录 .env 备份文件>、容器相对挂载路径指向的宿主机 <挂载路径>、以及宿主机 compose 目录/worker 进程等部署过程信息。CONSTRAINTS C1 违反判定列明「内部主机/路径/进程信息出现在……仓库文档中」，C2 要求会进仓库的 docs 文档使用通用占位表述（如「正式环境」「测试实例」）；docs/**/*.md 不被 .gitignore 排除，前序 feature 的 STATE.md 已入库，且上一 feature 曾将同类容器内备份路径按 C1/C2 判为不应出现并脱敏（delivery-platform-sync/STATE.md:65 记档）。05-tests.md 的 C1/C2 扫描宣称 21 文件 PASS，但扫描模式未覆盖容器名与宿主机挂载路径（只查盘符/家目录/用户名/URL/端口/桶名/密钥等），故漏检。属本 feature 业务红线偏差，非代码功能缺陷。",
+      "suggestion": "由队长把 STATE.md 第 25 行改为通用占位表述：如「容器编排 env（非容器内 <容器内 .env>）；改前备份容器编排目录 .env；重建应用容器；挂载路径修正后重建；worker 进程 SUMMARY_MAX_TOKENS=32000」——删除真实容器名 <容器名>、宿主机挂载路径 <挂载路径> 与实际备份文件名 <容器编排目录 .env 备份文件>；同时把容器名/挂载路径纳入红线扫描模式并重扫 feature 文档。"
+    },
+    {
+      "type": "wrong_impl",
+      "severity": "low",
+      "ref": "AC-7",
+      "spec_quote": "正式环境 `SUMMARY_MAX_TOKENS` 由 8000 改为 32000（容器级 env，需改容器环境后重建容器生效，不是 `<容器内 .env>`；用户 2026-12-28 确认；2026-12-28 08:10 已改并重建容器生效）",
+      "path": "docs/devflow/summary-prompt-redesign/05-tests.md",
+      "start_line": 349,
+      "end_line": 611,
+      "content": "05-tests.md 的人工 E2E 清单（两处版本：第 349、354 行与第 606、611 行）及未覆盖项（第 389 行）仍写「SUMMARY_MAX_TOKENS=8000 已生效 / 设为 8000 并已重载」。01-spec AC-7 与 STATE 第 25、26 行已记录用户单独同意改为 32000 并重建容器生效；测试报告未同步，按该清单做人工 E2E 会误核对成 8000/热重载。属测试文档陈旧值，不影响代码和当前运行配置，不阻断。",
+      "suggestion": "把 05-tests.md 上述 5 处更新为 SUMMARY_MAX_TOKENS=32000（容器级 env，改后重建容器生效，非热重载），并标注该动作已于 2026-12-28 完成；或明确其为历史版本记录并指向 01-spec AC-7。"
+    }
+  ],
+  "open_questions": [
+    "01-spec「待 CP1 确认的取舍」#7（第 80 行）仍写「手动上传的录音……没有 OSS 命名会议时间时写『未注明』」，而 AC-1 当前口径为「未给出/未指定（接受自然翻译，不写死『未注明』）」。R1 已将其判为非阻断历史措辞，AC-1 为权威；是否在收口时顺手同步该句以免后续误读？",
+    "AC-7 的运维动作（更新正式环境 admin_default_summary_prompt 为新提示词、重生成录音 2/3、用户点纸飞机更新 OSS 摘要）尚未执行，01-spec/STATE 已如实记录且待用户另行同意，不属本轮违规；仅确认收口前端案例清单第 6/7 条（05-tests.md 第 354、355、611、612 行）是否按 AC-7 当前 32000 状态一并更新。"
+  ]
+}

@@ -1391,10 +1391,9 @@ window.AsrModels = AsrModels;
                 const isSavingContextualPrompt = ref(false);
                 const contextualPromptSaveMessage = ref('');
                 const contextualPromptSaveError = ref(false);
-                const originalDefaultPrompt = `Generate a comprehensive summary that includes the following sections:
-- **Key Issues Discussed**: A bulleted list of the main topics
-- **Key Decisions Made**: A bulleted list of any decisions reached
-- **Action Items**: A bulleted list of tasks assigned, including who is responsible if mentioned`;
+                // The shipped default, injected by /admin from
+                // src/config/prompts.py DEFAULT_SUMMARY_PROMPT.
+                const originalDefaultPrompt = pageData.adminDefaultSummaryPrompt;
 
                 // Render a prompt-preview string with placeholder chips:
                 //   { var }   -> blue chip ("system-replaced", e.g. {transcript_text})
@@ -2945,9 +2944,7 @@ window.AsrModels = AsrModels;
                         }
                         
                         const promptSetting = settingsData.find(s => s.key === 'admin_default_summary_prompt');
-                        if (promptSetting) {
-                            defaultSummaryPrompt.value = promptSetting.value || '';
-                        }
+                        defaultSummaryPrompt.value = (promptSetting && promptSetting.value) || originalDefaultPrompt;
 
                         // Default transcription hints share this tab.
                         const ipSetting = settingsData.find(s => s.key === 'admin_default_initial_prompt');

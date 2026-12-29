@@ -143,6 +143,13 @@ def test_flag_on_shares_system_and_transcript_prefix(app_with_recording):
     # Per-task wording must be in the SUFFIX, not the shared prefix.
     assert "Title:" not in title_prefix
     assert "Summarization Instructions:" not in summary_prefix
+    # AC-6a: the summary suffix states the task neutrally instead of promising a
+    # "comprehensive" summary that conflicts with short-recording rules.
+    assert (
+        "Task: produce a Markdown summary of the transcript above following "
+        "the Summarization Instructions exactly."
+    ) in summary_msgs["user"]
+    assert "comprehensive" not in summary_msgs["user"].lower()
 
 
 def test_flag_on_with_summary_timestamps_keeps_shared_prefix(app_with_recording):
@@ -195,9 +202,10 @@ def test_flag_off_keeps_upstream_prompts(app_with_recording):
         "transcriptions. Respond only with the title."
     )
     assert summary_msgs["system"].startswith(
-        "You are an AI assistant that generates comprehensive summaries for "
-        "meeting transcripts."
+        "You are an AI assistant that summarizes meeting transcripts. "
+        "Respond only with the summary in Markdown format."
     )
+    assert "comprehensive" not in summary_msgs["system"].lower()
     assert title_msgs["system"] != summary_msgs["system"]
 
     # Upstream user-message wrappers.
