@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "summary-prompt-redesign",
+  "reviewed_at": "2026-12-28T04:20:00+08:00",
+  "mode": "native",
+  "review_base": "62028f1926cc88e0cba91929aac06b19b2e05374",
+  "scope_source": "git",
+  "llm": {
+    "provider": "公司GPT",
+    "model": "gpt/gpt-6.2-sol"
+  },
+  "summary": {
+    "total_files": 20,
+    "reviewed_files": 12,
+    "skipped_files": 8,
+    "coverage_rate": 0.6
+  },
+  "defense_audit": {
+    "status": "none",
+    "entries": []
+  },
+  "file_verdicts": [
+    {"path": "src/config/prompts.py", "status": "reviewed", "reason": "ocr native completed; 5 findings (4 on this file, 1 mapped on line 23 about admin UI fallback)"},
+    {"path": "src/transcription_prompts.py", "status": "reviewed", "reason": "ocr native completed; shared prefix SHARED_LLM_SYSTEM_MSG / shared_user_prefix unchanged, only summary suffix/system wording changed; no findings"},
+    {"path": "docs/devflow/summary-prompt-redesign/06-review-logic.json", "status": "reviewed", "reason": "skeleton snapshot was selected and completed by ocr native (no finding); overwritten by this final artifact"},
+    {"path": "tests/test_default_summary_prompt.py", "status": "reviewed", "reason": "ocr default_path excluded; manually reviewed diff + current content and re-ran target tests (49 passed); 1 low finding on fallback-restore robustness"},
+    {"path": "tests/test_prefix_cache_prompts.py", "status": "reviewed", "reason": "ocr default_path excluded; manually reviewed diff; assertions match the neutralized wording and shared-prefix contract"},
+    {"path": "tests/test_transcription_prompts.py", "status": "reviewed", "reason": "ocr default_path excluded; manually reviewed diff; assertions match incognito/prefix-off/prefix-on builders"},
+    {"path": "tests/fixtures/llm_messages/prefix_cache_layout.json", "status": "reviewed", "reason": "ocr default_path excluded; manually reviewed diff: only 4 summary-related message strings changed, shared prefix/title/translation/speaker parts untouched"},
+    {"path": "docs/devflow/summary-prompt-redesign/00-requirement.md", "status": "reviewed", "reason": "ocr unsupported_ext; manually reviewed; 1 high redline finding (C2 local workspace path on line 42)"},
+    {"path": "docs/devflow/summary-prompt-redesign/01-spec.md", "status": "reviewed", "reason": "ocr unsupported_ext; manually reviewed; AC-1..7/AC-6a and approved prompt draft consistent with implementation scope"},
+    {"path": "docs/devflow/summary-prompt-redesign/04-impl/T01-notes.md", "status": "reviewed", "reason": "ocr unsupported_ext; manually reviewed; claims match git diff and sanitized placeholders"},
+    {"path": "docs/devflow/summary-prompt-redesign/05-tests.md", "status": "reviewed", "reason": "ocr unsupported_ext; manually reviewed; target 5-file run reproduced (49 passed); C1/C2 scan scope missed 00-requirement.md (covered by finding)"},
+    {"path": "docs/devflow/summary-prompt-redesign/STATE.md", "status": "reviewed", "reason": "ocr unsupported_ext; manually reviewed; history/state consistent with dispatch and scope"},
+    {"path": "docs/devflow/QUEUE.md", "status": "skipped", "reason": "captain board update, unrelated to this feature's logic change (ocr user_exclude)"},
+    {"path": "docs/devflow/delivery-platform-sync/00-requirement.md", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only diff), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/STATE.md", "status": "skipped", "reason": "pre-existing dirty handoff doc from prior feature, not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-logic.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only diff), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-logic-R1.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only diff), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-spec.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only diff), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only diff), not part of this feature"},
+    {"path": ".venv/**", "status": "skipped", "reason": "untracked unignored virtualenv (12000+ files), not part of this feature; collapsed into one skipped entry per dispatch instruction"}
+  ],
+  "findings": [
+    {
+      "path": "src/config/prompts.py",
+      "content": "A French summary has two incompatible requirements: this prompt tells the model both to write the headings in French and to use the exact English headings, while the builders require the entire response to be in French. Apply the selected language to the section bodies and explicitly exempt the shipped template's fixed headings from the summary language directives. Keep the shared cache prefix unchanged.",
+      "start_line": 23,
+      "end_line": 23,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "In DEFAULT_SUMMARY_PROMPT split the rule: write section bodies in the system output language (or transcript language if none), and choose headings by rule (Chinese -> 会议时间/会议主题/要点/结论/下一步/建议/发言人; any other language -> the English headings). In build_summary_prompt / build_incognito_summary_prompt language directives add: keep the section headings exactly as specified by the Summarization Instructions; write only the section bodies in {user_output_language}. Do not touch SHARED_LLM_SYSTEM_MSG or shared_user_prefix; resync the LLM message fixture/tests if suffix text changes."
+    },
+    {
+      "path": "src/config/prompts.py",
+      "content": "The stored-recording path can supply `Recording date` without `Recording time (local)` for a date-only recording. This rule only specifies what to do when the date is absent and describes the recording fields as examples, even though the context also contains `Current date`. Name the recording fields as the source, retain a known date when the local time is missing, and mark the missing value as unspecified rather than substituting another date or time.",
+      "start_line": 26,
+      "end_line": 26,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "## Meeting Time\nThe date and time of the meeting from the Recording date / Recording time (local) context fields (never Current date). If only the date is given, show the date and no time; if neither is given, state that the meeting time is not specified; never invent a date or time."
+    },
+    {
+      "path": "src/config/prompts.py",
+      "content": "This asks for suggestions even when nobody made any, which conflicts with the rule to use only what the transcript and context say. Summarize suggestions actually raised and state that none were mentioned when the source contains none, as the Conclusions and Next Steps sections already do.",
+      "start_line": 41,
+      "end_line": 41,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "## Suggestions\nA few practical suggestions for the team or organizer based on the discussion (recommendations only; do not present them as facts or decisions from the meeting). If the discussion gives nothing to base suggestions on, say so in one line."
+    },
+    {
+      "path": "src/config/prompts.py",
+      "content": "The opening says to use exactly seven sections, but this rule does not explicitly allow skipping them. For a one-sentence recording, a model can still produce seven headings and filler to satisfy the opening. State that the one- or two-sentence format replaces the seven-section layout for very short recordings.",
+      "start_line": 48,
+      "end_line": 48,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "- If the recording is very short and has little content, replace the seven-section layout with a summary of one or two sentences (no section headings, no filler).\n# and align the opening paragraph: 'using exactly these sections, in this order, unless the recording is very short (see Rules)'."
+    },
+    {
+      "path": "src/config/prompts.py",
+      "content": "AC-2 is still unmet in the admin UI. When the stored setting is missing or empty, the admin preview falls back to its hardcoded `originalDefaultPrompt`, and resetting the editor also loads that old comprehensive template. Actual summarization falls back to this new constant instead. Have the admin preview and reset use `DEFAULT_SUMMARY_PROMPT` from the server, while keeping any saved admin override intact.",
+      "start_line": 23,
+      "end_line": 23,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "static/js/admin/main.js: remove the hardcoded originalDefaultPrompt template; obtain DEFAULT_SUMMARY_PROMPT from the server (e.g. expose it via GET /admin/settings or a small endpoint) and use it both for the empty-value preview fallback and resetDefaultPrompt; keep any saved admin_default_summary_prompt override intact."
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/00-requirement.md",
+      "content": "C2（公开仓库文档脱敏，high 及以上；C1 也把内部路径出现在仓库文档列为违规）：第 42 行「开发基线」写入了 Windows 盘符开头的本机工作区绝对路径（盘符 + 仓库目录名），该文件在 docs/ 下会进入仓库；AC-6 明确要求文档不含真实地址、端口、桶名、密钥、本机路径。05-tests.md 的 C1/C2 扫描范围只列了 src/、改动测试/夹具与本文件，未覆盖 00-requirement.md，故漏报。",
+      "start_line": 42,
+      "end_line": 42,
+      "category": "security",
+      "severity": "high",
+      "suggestion_code": "将「主工作区 `<盘符>:\\<仓库目录>`」改为通用占位表述（如「主工作区（本地仓库根目录）」或「`<本地仓库根目录>`」），并让 05-tests 的红线扫描覆盖 feature 目录下全部文档（00/01/04-impl/05-tests/STATE）。"
+    },
+    {
+      "path": "tests/test_default_summary_prompt.py",
+      "content": "新增 AC-2 用例用 `saved.setting_type if saved else 'string'` 表示种子行可能不存在，但 finally 中无条件读取 `saved.value`（且对象在批量 delete + 多次 commit 后属性可能已过期/被删）。若 conftest 未种子化或其它用例删过该设置，finally 会抛 AttributeError 掩盖真正的断言失败。建议先断言 saved 非空并把 value/type 快照到局部变量再恢复。",
+      "start_line": 134,
+      "end_line": 135,
+      "category": "test",
+      "severity": "low",
+      "suggestion_code": "saved = SystemSetting.query.filter_by(key='admin_default_summary_prompt').first()\nassert saved is not None, 'conftest should seed admin_default_summary_prompt'\nsaved_value, saved_type = saved.value, saved.setting_type\n...\nfinally:\n    SystemSetting.set_setting('admin_default_summary_prompt', saved_value, setting_type=saved_type)"
+    }
+  ]
+}

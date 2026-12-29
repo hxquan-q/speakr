@@ -22,11 +22,11 @@
   ],
   "summary": [
    {
-    "content": "You are an AI assistant that generates comprehensive summaries for meeting transcripts. Respond only with the summary in Markdown format. Do NOT use markdown code blocks (```markdown). Provide raw markdown content directly.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nLanguage Requirement: You MUST generate the entire summary in French. This is mandatory.",
+    "content": "You are an AI assistant that summarizes meeting transcripts. Respond only with the summary in Markdown format. Do NOT use markdown code blocks (```markdown). Provide raw markdown content directly.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nLanguage Requirement: You MUST generate the summary body in French. If the summarization instructions define fixed section headings, keep them exactly as specified and do not translate them; otherwise translate headings with the summary. This is mandatory.",
     "role": "system"
    },
    {
-    "content": "Transcription:\n\"\"\"\n[S01]: Maha, can you review the \"Q3\" budget? Ça va?\n[S02]: Yes, I will send it today.\n[S01]: \n[S02]: The 14th works for the launch.\n\"\"\"\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nIMPORTANT: You MUST provide the summary in French. The entire response must be in French.",
+    "content": "Transcription:\n\"\"\"\n[S01]: Maha, can you review the \"Q3\" budget? Ça va?\n[S02]: Yes, I will send it today.\n[S01]: \n[S02]: The 14th works for the launch.\n\"\"\"\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nIMPORTANT: You MUST provide the summary in French. If the summarization instructions define fixed section headings, keep them exactly as specified and do not translate them; otherwise translate headings with the summary.",
     "role": "user"
    }
   ],
@@ -88,11 +88,11 @@
   ],
   "summary": [
    {
-    "content": "You are an AI assistant that generates comprehensive summaries for meeting transcripts. Respond only with the summary in Markdown format. Do NOT use markdown code blocks (```markdown). Provide raw markdown content directly.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nLanguage Requirement: You MUST generate the entire summary in French. This is mandatory.",
+    "content": "You are an AI assistant that summarizes meeting transcripts. Respond only with the summary in Markdown format. Do NOT use markdown code blocks (```markdown). Provide raw markdown content directly.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nLanguage Requirement: You MUST generate the summary body in French. If the summarization instructions define fixed section headings, keep them exactly as specified and do not translate them; otherwise translate headings with the summary. This is mandatory.",
     "role": "system"
    },
    {
-    "content": "Transcription:\n\"\"\"\n[S01]: Maha, can you review the \"Q3\" budget? Ça va?\n[S02]: Yes, I will send it today.\n[S01]: \n[S02]: The 14th works for the launch.\n\"\"\"\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nIMPORTANT: You MUST provide the summary in French. The entire response must be in French.",
+    "content": "Transcription:\n\"\"\"\n[S01]: Maha, can you review the \"Q3\" budget? Ça va?\n[S02]: Yes, I will send it today.\n[S01]: \n[S02]: The 14th works for the launch.\n\"\"\"\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nIMPORTANT: You MUST provide the summary in French. If the summarization instructions define fixed section headings, keep them exactly as specified and do not translate them; otherwise translate headings with the summary.",
     "role": "user"
    }
   ],
@@ -158,7 +158,7 @@
     "role": "system"
    },
    {
-    "content": "Transcript:\n\"\"\"\n[S01]: Maha, can you review the \"Q3\" budget? Ça va?\n[S02]: Yes, I will send it today.\n[S01]: \n[S02]: The 14th works for the launch.\n\"\"\"\n\nTask: produce a comprehensive Markdown summary of the transcript above. Output raw Markdown only -- no code fences, no preamble, no commentary.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nLanguage Requirement: You MUST write the entire summary in French. This is mandatory.",
+    "content": "Transcript:\n\"\"\"\n[S01]: Maha, can you review the \"Q3\" budget? Ça va?\n[S02]: Yes, I will send it today.\n[S01]: \n[S02]: The 14th works for the launch.\n\"\"\"\n\nTask: produce a Markdown summary of the transcript above following the Summarization Instructions exactly. Output raw Markdown only -- no code fences, no preamble, no commentary.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nLanguage Requirement: You MUST write the summary body in French. If the summarization instructions define fixed section headings, keep them exactly as specified and do not translate them; otherwise translate headings with the summary. This is mandatory.",
     "role": "user"
    }
   ],
@@ -233,7 +233,7 @@
       "type": "text"
      },
      {
-      "text": "Task: produce a comprehensive Markdown summary of the transcript above. Output raw Markdown only -- no code fences, no preamble, no commentary.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nLanguage Requirement: You MUST write the entire summary in French. This is mandatory.",
+      "text": "Task: produce a Markdown summary of the transcript above following the Summarization Instructions exactly. Output raw Markdown only -- no code fences, no preamble, no commentary.\n\nContext:\n- Current date: November 15, 2026\n- Recording title: Launch planning\n- Information about the user: Name: Dana Reyes, Job title: Analyst, Company: Example Co\n\nSummarization Instructions:\nSummarize the decisions in three bullets.\n\nLanguage Requirement: You MUST write the summary body in French. If the summarization instructions define fixed section headings, keep them exactly as specified and do not translate them; otherwise translate headings with the summary. This is mandatory.",
       "type": "text"
      }
     ],

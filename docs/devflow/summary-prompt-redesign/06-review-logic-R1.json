@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "summary-prompt-redesign",
+  "reviewed_at": "2026-12-28T06:15:00+08:00",
+  "mode": "delegate",
+  "review_base": "62028f1926cc88e0cba91929aac06b19b2e05374",
+  "scope_source": "git+fixes+notes",
+  "summary": {
+    "total_files": 28,
+    "reviewed_files": 17,
+    "skipped_files": 11,
+    "coverage_rate": 0.6071,
+    "notes": "CP3 R1 delegate re-review (fix_round=1, new context). F1-F7 all addressed within the fixes.md scope: F1 default prompt heading rule + builder language notes, F2 Meeting Time fields/date-only/not-specified/no-invention, F3 Suggestions advice-not-facts, F4 short recording replaces seven sections, F5 admin bootstrap injection + main.js fallback/reset/preview use new default (saved override semantics unchanged), F6 00-requirement line 42 sanitized + 05-tests scan scope updated, F7 test finally snapshot restore. Target 5 test files re-run: 53 passed. Fixture verified vs review_base: only 4 summary leaves changed; shared prefix (SHARED_LLM_SYSTEM_MSG and shared_user_prefix), title, translation and speaker messages byte-identical. 1 new medium finding introduced by the F1 fix (heading note appended to custom summary prompts as well)."
+  },
+  "defense_audit": {
+    "status": "present",
+    "entries": [
+      {
+        "path": "static/js/admin/main.js",
+        "line": 1396,
+        "kind": "unreachable_branch",
+        "evidence": "templates/admin.html:76 always injects 'adminDefaultSummaryPrompt' from src/api/admin.py:91 (non-empty DEFAULT_SUMMARY_PROMPT), and admin/main.js is loaded only by admin.html (tests/test_page_assets.py:398,421); no other template renders admin-bootstrap. The '' fallback is unreachable in production and would silently blank reset/preview if the key were ever dropped.",
+        "category": "missing_capability_allow",
+        "severity": "low",
+        "fix_owner": "implementer",
+        "recommendation": "remove_fallback"
+      },
+      {
+        "path": "static/js/admin/main.js",
+        "line": 2947,
+        "kind": "optional_assertion",
+        "evidence": "GET /admin/settings may legitimately lack the admin_default_summary_prompt row (AC-2 no-row state; tests/test_default_summary_prompt.py deletes the row in test_fallback_paths_use_the_constant_when_no_admin_prompt_is_set); the fallback to originalDefaultPrompt matches the runtime fallback when the setting is absent or empty (src/services/summary_prompt.py:162-167, src/tasks/processing.py:624-629, src/api/auth.py:1331-1337). Boundary input from server JSON, not a test-double-only fallback.",
+        "category": "missing_capability_allow",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      }
+    ]
+  },
+  "fix_impact": {
+    "status": "issues_found",
+    "items": [
+      {
+        "path": "src/config/prompts.py",
+        "symbol": "DEFAULT_SUMMARY_PROMPT (lines 28-57) and its comment (13-27)",
+        "checked": "Compared with 01-spec draft (exact match); all consumers of the constant checked: src/init_db.py:1328-1336, src/services/summary_prompt.py:162-167, src/tasks/processing.py:624-629 and 3448-3453, src/api/auth.py:1331-1337, src/api/system.py:404; tests test_fresh_install_seeds_the_constant and test_fallback_paths_use_the_constant_when_no_admin_prompt_is_set; context field labels Recording date / Recording time (local) confirmed in src/tasks/processing.py:928,933. String-only change, no control flow or config.",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/transcription_prompts.py",
+        "symbol": "_HEADING_RULE_NOTE (42-46) used in build_incognito_summary_prompt (214-218) and build_summary_prompt prefix-cache on (266-272) / off (278-282)",
+        "checked": "Callers src/tasks/processing.py:981 and 3455 pass summarization_instructions resolved from tag/folder/user/admin/default prompts (src/tasks/processing.py:601-630, 857-891, 3446-3453); custom prompts therefore also receive the concrete Chinese/English heading rule note. Direct call confirmed: build_incognito_summary_prompt('T','List the decisions only.','French') and build_summary_prompt(...,'List the decisions only.','French',False) both append the note. Default-prompt path itself is correct.",
+        "verdict": "broken"
+      },
+      {
+        "path": "src/transcription_prompts.py",
+        "symbol": "SHARED_LLM_SYSTEM_MSG / shared_user_prefix / build_title_prompt",
+        "checked": "Lines 14-32 unchanged vs review_base; prefix-cache shared prefix tests (test_title_and_summary_share_system_message_and_prefix, test_flag_on_shares_system_and_transcript_prefix, test_flag_on_with_summary_timestamps_keeps_shared_prefix, breakpoints cases) pass; fixture shared prefix bytes equal to review_base; title builder untouched and does not use the heading note.",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/api/admin.py",
+        "symbol": "admin() lines 83, 91",
+        "checked": "Only admin() renders admin.html (grep); local import of DEFAULT_SUMMARY_PROMPT plus keyword argument; no other DEFAULT_SUMMARY_PROMPT reference in admin.py; py_compile-equivalent import check via target test run; group-admin.html path untouched.",
+        "verdict": "ok"
+      },
+      {
+        "path": "templates/admin.html",
+        "symbol": "admin-bootstrap JSON line 76; preview fallback line 1939",
+        "checked": "admin-bootstrap is parsed only by static/js/admin/main.js:15; admin_default_summary_prompt is supplied only by admin() (src/api/admin.py:91); line 1939 expression defaultSummaryPrompt || originalDefaultPrompt unchanged and now falls back to the injected constant; known-residual static preview line 1918 unchanged per fixes.md; test_rendered_account_and_admin_bootstrap_json_parses passes in target suite context.",
+        "verdict": "ok"
+      },
+      {
+        "path": "static/js/admin/main.js",
+        "symbol": "originalDefaultPrompt (1396) / loadDefaultPrompt (2947) / resetDefaultPrompt (3053) / setup return (3693)",
+        "checked": "Old hardcoded template removed (grep 0 hits for Key Issues Discussed / comprehensive template); loadDefaultPrompt callers 3340 and 3579; saveDefaultPrompt 3027 still posts defaultSummaryPrompt.value; non-empty saved admin override still wins, empty/missing saved value falls back to the injected constant, matching runtime fallback; resetDefaultPrompt and preview use the constant; no new control-flow block (one if block removed).",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_default_summary_prompt.py",
+        "symbol": "test_fallback_paths_use_the_constant_when_no_admin_prompt_is_set finally (F7)",
+        "checked": "assert saved is not None; saved_value/saved_type snapshotted to locals; finally restores via SystemSetting.set_setting and deletes temp Recording/User; target 5-file run re-executed by reviewer: 53 passed.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_transcription_prompts.py",
+        "symbol": "three heading-rule note tests and loosened incognito assertion",
+        "checked": "All pass in 53-passed run; they assert the note on generic 'Summarize.' instructions, i.e. they encode the unconditional behaviour flagged in the new finding; layout assertions match builder output.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_prefix_cache_prompts.py",
+        "symbol": "test_flag_on_shares_system_and_transcript_prefix / test_flag_off_keeps_upstream_prompts assertions",
+        "checked": "Assertions match the neutralized system message and summary suffix; shared prefix equality assertions still present and pass.",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/fixtures/llm_messages/prefix_cache_layout.json",
+        "symbol": "4 summary leaves vs review_base",
+        "checked": "Independent leaf-by-leaf comparison with UTF-8 decoding: only /off/summary[0]/content, /breakpoints_without_prefix_cache/summary[0]/content, /prefix_cache/summary[1]/content, /prefix_cache_with_breakpoints/summary[1]/content[1]/text changed; title/translation/speaker messages identical; shared prefix equal across title/summary and equal to review_base.",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/summary-prompt-redesign/00-requirement.md",
+        "symbol": "line 42",
+        "checked": "Now reads 本地仓库根目录 (no drive path or username); redline scan of all feature docs + changed files found no local paths, usernames, real URLs/ports/buckets/secrets.",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/summary-prompt-redesign/01-spec.md",
+        "symbol": "AC-1 / AC-4 / 新提示词草案 / 豁免记录",
+        "checked": "Draft code block is byte-identical to DEFAULT_SUMMARY_PROMPT (script comparison); AC-1/AC-4 match fixes.md decisions; F5 waiver for three >500-line files recorded in 改动方案 and matches 06-review-fixes.md.",
+        "verdict": "ok"
+      }
+    ]
+  },
+  "file_verdicts": [
+    {"path": "src/config/prompts.py", "status": "reviewed", "reason": "79 lines; DEFAULT_SUMMARY_PROMPT and comment match 01-spec draft; F1-F4 prompt rules verified; consumers unchanged and tests pass"},
+    {"path": "src/transcription_prompts.py", "status": "reviewed", "reason": "295 lines; AC-6a neutral wording and F1 heading note present; shared prefix unchanged; new medium finding on note applied to custom prompts"},
+    {"path": "src/api/admin.py", "status": "reviewed", "reason": "3063 lines (F5 user-approved waiver); admin() injects DEFAULT_SUMMARY_PROMPT (+2 lines only)"},
+    {"path": "templates/admin.html", "status": "reviewed", "reason": "3306 lines (F5 user-approved waiver); +1 bootstrap key; preview fallback line 1939 uses new default; known residual line 1918 untouched"},
+    {"path": "static/js/admin/main.js", "status": "reviewed", "reason": "3891 lines (F5 user-approved waiver); old hardcoded template removed; originalDefaultPrompt from bootstrap; fallback/reset/preview use new default; saved override semantics unchanged"},
+    {"path": "static/js/account/main.js", "status": "reviewed", "reason": "not modified vs review_base; known-residual old comprehensive wording at line 386 confirmed still present, static explanatory preview only, does not affect generated prompts or AC"},
+    {"path": "tests/test_default_summary_prompt.py", "status": "reviewed", "reason": "F1-F4/F7 assertions updated; finally snapshot restore correct; tests pass"},
+    {"path": "tests/test_prefix_cache_prompts.py", "status": "reviewed", "reason": "assertions synced to neutral wording and shared-prefix contract; tests pass"},
+    {"path": "tests/test_transcription_prompts.py", "status": "reviewed", "reason": "new heading-note tests and loosened incognito assertion; tests pass"},
+    {"path": "tests/fixtures/llm_messages/prefix_cache_layout.json", "status": "reviewed", "reason": "only 4 summary-related leaves changed vs review_base; shared prefix/title/translation/speaker byte-identical"},
+    {"path": "docs/devflow/summary-prompt-redesign/00-requirement.md", "status": "reviewed", "reason": "line 42 sanitized; no other redline hits"},
+    {"path": "docs/devflow/summary-prompt-redesign/01-spec.md", "status": "reviewed", "reason": "AC-1/AC-4/draft/waiver synced with implementation and fixes.md"},
+    {"path": "docs/devflow/summary-prompt-redesign/04-impl/T01-notes.md", "status": "reviewed", "reason": "CP3 fix sections consistent with actual diff and test results"},
+    {"path": "docs/devflow/summary-prompt-redesign/05-tests.md", "status": "reviewed", "reason": "CP3 verify section covers F1-F7; target 53-passed claim reproduced by reviewer; redline scan scope now includes all feature docs; known baseline failures documented"},
+    {"path": "docs/devflow/summary-prompt-redesign/06-review-fixes.md", "status": "reviewed", "reason": "review_base is HEAD (62028f1...); F1-F7 rows and waiver match fixes applied; known residual recorded"},
+    {"path": "docs/devflow/summary-prompt-redesign/06-review-logic.json", "status": "reviewed", "reason": "initial logic artifact; findings F1-F7 mapped to fixes.md rows"},
+    {"path": "docs/devflow/summary-prompt-redesign/STATE.md", "status": "reviewed", "reason": "dispatch active_role=reviewer, fix_round=1, gate released; history consistent"},
+    {"path": "docs/devflow/summary-prompt-redesign/06-review-spec.json", "status": "skipped", "reason": "business-axis review artifact, not code; logic-axis scope does not read it"},
+    {"path": "docs/devflow/summary-prompt-redesign/05-evidence/f5-admin-default-prompt-pc.png", "status": "skipped", "reason": "screenshot evidence (F5 browser check), not code; file exists"},
+    {"path": "docs/devflow/summary-prompt-redesign/05-evidence/f5-admin-default-prompt-375.png", "status": "skipped", "reason": "screenshot evidence (F5 browser check), not code; file exists"},
+    {"path": "docs/devflow/QUEUE.md", "status": "skipped", "reason": "captain board update, unrelated to this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/00-requirement.md", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/STATE.md", "status": "skipped", "reason": "pre-existing dirty handoff doc from prior feature, not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-logic.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-logic-R1.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-spec.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only), not part of this feature"},
+    {"path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json", "status": "skipped", "reason": "pre-existing dirty file from prior feature (line-ending only), not part of this feature"},
+    {"path": ".venv/**", "status": "skipped", "reason": "untracked unignored virtualenv, not part of this feature; collapsed into one skipped entry"}
+  ],
+  "findings": [
+    {
+      "path": "src/transcription_prompts.py",
+      "content": "F1 修复引入的波及面（新增）：`_HEADING_RULE_NOTE` 被无条件追加到所有摘要的输出语言指令（build_incognito_summary_prompt 第 214-218 行、build_summary_prompt 前缀缓存开第 266-272 行、前缀缓存关第 278-282 行），而这两个构造函数的 summarization_instructions 来自标签/文件夹/用户/管理员自定义提示词（src/tasks/processing.py:601-630、857-891、3446-3453）。对没有固定分节标题或自带其它标题的自定义提示词，只要用户设置了输出语言，指令就会声明「Section headings follow the heading rule in the prompt (Chinese headings for Chinese, English headings for any other language) and are not translated」，把随包默认提示词的七节中/英文标题规则强加给自定义提示词，可能让自定义格式摘要多出默认七节标题或与自定义标题冲突；修复前语言指令只要求输出语言。应只在随包默认提示词（DEFAULT_SUMMARY_PROMPT）上附加该说明，或改成条件措辞（如「若上面的指令规定了固定分节标题，则按原样保留、不翻译」），并同步 test_transcription_prompts.py 三条新增断言（当前用通用 'Summarize.' 指令断言必然出现该说明）。",
+      "start_line": 42,
+      "end_line": 46,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "Option A (conditional wording, no signature change):\n_HEADING_RULE_NOTE = (\n    \"If the instructions above define fixed section headings, keep them \"\n    \"exactly as specified and do not translate them.\"\n)\n\nOption B (only for the shipped default prompt):\nfrom src.config.prompts import DEFAULT_SUMMARY_PROMPT\n\ndef _heading_rule_note(instructions):\n    return _HEADING_RULE_NOTE if instructions == DEFAULT_SUMMARY_PROMPT else \"\"\n\nUse _heading_rule_note(summarization_instructions) at lines 216, 270 and 281, and update tests/test_transcription_prompts.py: pass DEFAULT_SUMMARY_PROMPT in the three heading-note tests and add a custom-prompt case asserting the note is absent."
+    }
+  ]
+}

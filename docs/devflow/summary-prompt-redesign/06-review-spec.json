@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "axis": "spec",
+  "feature": "summary-prompt-redesign",
+  "reviewed_at": "2026-12-28T12:20:00+08:00",
+  "review_base": "62028f1926cc88e0cba91929aac06b19b2e05374",
+  "scope_source": "git",
+  "sources": [
+    "docs/devflow/summary-prompt-redesign/01-spec.md",
+    "docs/devflow/summary-prompt-redesign/00-requirement.md",
+    "docs/devflow/summary-prompt-redesign/04-impl/T01-notes.md",
+    "docs/devflow/summary-prompt-redesign/05-tests.md",
+    "docs/devflow/summary-prompt-redesign/STATE.md",
+    "docs/devflow/CONSTRAINTS.md",
+    "CONTRIBUTING.md"
+  ],
+  "summary": {
+    "acs_checked": 8,
+    "not_do_checked": 3,
+    "files_in_scope": 12
+  },
+  "file_verdicts": [
+    {
+      "path": "src/config/prompts.py",
+      "status": "reviewed",
+      "reason": "DEFAULT_SUMMARY_PROMPT 与 01-spec 草案程序化比对 EXACT_MATCH；七节顺序、中文/英文标题、会议时间规则、Rules 四条一致；仅改常量与注释，72 行；无越界"
+    },
+    {
+      "path": "src/transcription_prompts.py",
+      "status": "reviewed",
+      "reason": "AC-6a 三处 comprehensive 措辞中性化（:210 incognito、:245 前缀缓存后缀、:264 非前缀缓存系统消息）；SHARED_LLM_SYSTEM_MSG 与 shared_user_prefix 未改；280 行；无规格外改动"
+    },
+    {
+      "path": "tests/test_default_summary_prompt.py",
+      "status": "reviewed",
+      "reason": "旧章节断言换成新七节并断言顺序与旧章节排除；新增规则断言与 AC-1/AC-4 原文一致；新增 AC-2 回退用例断言与规格一致；无读错 AC"
+    },
+    {
+      "path": "tests/test_prefix_cache_prompts.py",
+      "status": "reviewed",
+      "reason": "断言同步为新系统消息/新摘要后缀并断言无 comprehensive；共享前缀字节一致断言保留；与 AC-6a 一致"
+    },
+    {
+      "path": "tests/test_transcription_prompts.py",
+      "status": "reviewed",
+      "reason": "补充前缀关/incognito/前缀开摘要后缀中性化断言；与实现和 AC-6a 一致"
+    },
+    {
+      "path": "tests/fixtures/llm_messages/prefix_cache_layout.json",
+      "status": "reviewed",
+      "reason": "仅 4 处摘要相关消息变更（2 处系统消息、2 处摘要后缀）；共享前缀/标题/翻译/说话人消息未变；内容为既有占位数据，无真实标识"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/00-requirement.md",
+      "status": "reviewed",
+      "reason": "第 42 行含盘符本机工作区路径，与 AC-6/C1/C2 冲突，记 finding（与逻辑轴同点，存量于需求文档基线写入时）；其余内容为需求原文与现状"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/01-spec.md",
+      "status": "reviewed",
+      "reason": "AC-1..7/AC-6a、明确不做、草案、取舍与实现一致；无本机路径/凭据"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/04-impl/T01-notes.md",
+      "status": "reviewed",
+      "reason": "改动摘要与 diff 一致；本机路径/venv 已用占位；脱敏通过"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/05-tests.md",
+      "status": "reviewed",
+      "reason": "覆盖摘要、用例矩阵与执行输出；使用占位符无本机路径；C1/C2 扫描范围未覆盖 00-requirement.md（并入 finding）"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/STATE.md",
+      "status": "reviewed",
+      "reason": "history 与 dispatch 同派单一致；无凭据/本机路径"
+    },
+    {
+      "path": "docs/devflow/QUEUE.md",
+      "status": "skipped",
+      "reason": "队长看板更新，非本 feature 业务改动"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/00-requirement.md",
+      "status": "skipped",
+      "reason": "上一 feature 既脏文件（换行符差异），非本次改动"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/STATE.md",
+      "status": "skipped",
+      "reason": "上一 feature 既脏文件（交接文档），非本次改动"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic.json",
+      "status": "skipped",
+      "reason": "上一 feature 既脏文件（换行符差异），非本次改动"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic-R1.json",
+      "status": "skipped",
+      "reason": "上一 feature 既脏文件（换行符差异），非本次改动"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec.json",
+      "status": "skipped",
+      "reason": "上一 feature 既脏文件（换行符差异），非本次改动"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json",
+      "status": "skipped",
+      "reason": "上一 feature 既脏文件（换行符差异），非本次改动"
+    },
+    {
+      "path": ".venv/**",
+      "status": "skipped",
+      "reason": "未跟踪虚拟环境，非本 feature 改动（委派说明单列）"
+    }
+  ],
+  "findings": [
+    {
+      "type": "blast_radius",
+      "severity": "medium",
+      "ref": "AC-2 | 01-spec「待 CP1 确认的取舍」#7",
+      "spec_quote": "新库初始化的 `admin_default_summary_prompt` 种子、无任何提示词设置时的回退（`resolve_summary_prompt_detail` 的 `default` 分支、incognito 摘要回退）、后台/账户页「默认提示词」展示的回退值均为新文本（同一常量，引用一致）。",
+      "path": "static/js/admin/main.js",
+      "start_line": 1394,
+      "end_line": 1397,
+      "content": "管理后台「默认提示词」在设置行缺失/为空时，文本域回退（loadDefaultPrompt 2947-2950 仅当 promptSetting 存在才赋值，否则留空）与 full prompt structure 预览（templates/admin.html:1938 defaultSummaryPrompt || originalDefaultPrompt）都落到 static/js/admin/main.js:1394 的硬编码 originalDefaultPrompt（仍是旧结构 Generate a comprehensive summary / Key Issues Discussed / Key Decisions Made / Action Items）；点击「重置为默认」按钮（resetDefaultPrompt:3055-3056）也会把旧模板写回 defaultSummaryPrompt，随后保存（saveDefaultPrompt 3030-3031 POST admin_default_summary_prompt）会把旧模板持久化到系统设置，覆盖掉新默认值（随后用户重生成会重新出现旧摘要）。实际摘要生成回退与账户页回退已指向 DEFAULT_SUMMARY_PROMPT（src/tasks/processing.py:628、src/api/auth.py:1337、src/services/summary_prompt.py:166），故后台展示与「重置」路径与 AC-2「后台/账户页『默认提示词』展示的回退值均为新文本（同一常量，引用一致）」不一致；该路径由本 feature 改 DEFAULT_SUMMARY_PROMPT 后新增（旧默认值原本与 originalDefaultPrompt 不同源，但同为上游模板形态，非本次引入字样，属于改动后暴露的既有漂移）。01-spec「改动方案 / 不改的内容」写「`templates/admin.html` / `static/js/account/main.js` 的模板说明文字不改」，未提 static/js/admin/main.js 的 originalDefaultPrompt 与 reset，属于规格漏圈定的 blast_radius。",
+      "suggestion": "让后台「默认提示词」的空值预览与「重置为默认」读取同一个 DEFAULT_SUMMARY_PROMPT 常量（例如在 admin 页面数据 JSON 或 GET /admin/settings 的 default 值里下发，前端移除硬编码 originalDefaultPrompt 并用它回退/重置），或至少在前端把 originalDefaultPrompt 与新常量逐字同步并有测试防漂移；若按 01-spec 不改，则在 01-spec「不改的内容」明示 static/js/admin/main.js 的 originalDefaultPrompt 与 reset 路径属已知残留并让用户确认接受。"
+    },
+    {
+      "type": "design_conflict",
+      "severity": "high",
+      "ref": "AC-6 | CONSTRAINTS C1/C2",
+      "spec_quote": "既有测试通过（Windows 既有基线失败除外）；修改文件物理行数 ≤500、控制流嵌套 ≤3 层；不违反 `docs/devflow/CONSTRAINTS.md` C1/C2（文档/代码/提交不含真实地址、端口、桶名、密钥、本机路径）。",
+      "path": "docs/devflow/summary-prompt-redesign/00-requirement.md",
+      "start_line": 42,
+      "end_line": 42,
+      "content": "AC-6 要求「不违反 `docs/devflow/CONSTRAINTS.md` C1/C2（文档/代码/提交不含真实地址、端口、桶名、密钥、本机路径）」。docs/devflow/summary-prompt-redesign/00-requirement.md:42 写入带盘符的本机工作区绝对路径（盘符 + 仓库目录名），docs/ 会进公开仓库；CONSTRAINTS C2「公开仓库文档脱敏」要求 docs/ 等会进仓库的文档使用通用占位表述（如「正式环境」「测试实例」「<设备ID>」「<YYYY-MM-DD>」），C1 违反判定亦含「内部主机/路径…出现在仓库文档中」。05-tests.md 第 23 行 C1/C2 扫描范围只列了 src/、改动测试/夹具与 05-tests 本身，漏了 00-requirement.md，故该路径未被 05-tests 发现。该行与逻辑轴发现同点、同违规（业务轴按红线口径独立登记）。",
+      "suggestion": "将 00-requirement.md:42 的「主工作区 `<盘符>:\\<仓库目录>`」改为通用占位（如「主工作区（本地仓库根目录）」或「`<本地仓库根目录>`」），并让 05-tests.md 的红线扫描范围覆盖 feature 目录下全部文档（00/01/04-impl/05-tests/STATE）。"
+    }
+  ],
+  "open_questions": [
+    "01-spec「待 CP1 确认的取舍」#7 原写「手动上传的录音（如录音 2）没有 OSS 命名会议时间时写『未注明』，不拿上传时间/创建时间填」，但用户对「会议时间怎么写」的回答是「没有就写未注明」，未指定语言；而 01-spec 新提示词草案（已获 CP1 确认「按照你推荐的来 确认」）英文正文为「If no meeting date is given, state that it is not specified; never invent a date.」——中文输出时模型到底写「未注明」还是把 'not specified' 翻成「未说明/未指定」存在歧义。当前实现按草案逐字落盘（不含中文“未注明”字面量）。若用户要求中文输出固定写「未注明」，需在提示词补中文标题/占位规则；若接受自然翻译，建议在 01-spec 与 05-tests 人工 E2E 清单第 3 条写清口径。请队长向用户确认。",
+    "01-spec「改动方案 / 不改的内容」仅列 templates/admin.html 与 static/js/account/main.js 的模板说明文字，未提 static/js/admin/main.js:1394 的 originalDefaultPrompt 与 resetDefaultPrompt（旧模板）；tests/e2e 与后端单测均未覆盖该重置按钮路径。该残留是否接受（见 blast_radius finding）或另开票，需用户/队长裁决。"
+  ]
+}
