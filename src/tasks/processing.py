@@ -29,6 +29,7 @@ from src.utils.ffmpeg_utils import convert_to_mp3, extract_audio_from_video as f
 from src.utils.audio_conversion import convert_if_needed
 from src.utils.error_formatting import sanitize_error_message
 from src.services.recording_outcome import mark_completed, mark_failed
+from src.services.recording_filters import summary_missing
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.transcript_render import resolve_timestamp_template_format
 from src.services.titling import user_title_instructions
@@ -348,8 +349,22 @@ def _connector_specs_log(specs):
     )
 
 
+def _rewrite_summary_exports(recording_id):
+    """Rewrite the auto-export and the Inquire chunks after a summary changed."""
+    if ENABLE_AUTO_EXPORT:
+        try:
+            export_recording(recording_id)
+        except Exception as e:
+            current_app.logger.error(f"Auto-export failed for recording {recording_id} (recording stays COMPLETED): {e}")
+    if ENABLE_INQUIRE_MODE:
+        try:
+            queue_inquire_chunks(recording_id)
+        except Exception as e:
+            current_app.logger.error(f"Could not queue the Inquire chunks for completed recording {recording_id}: {e}")
+
+
 def finish_processing(recording_id, events_transcript=None, events_summary=None, extract_events=True,
-                      keep_error=False):
+                      keep_error=False, catch_up=False):
     """The last step of every processing path (#412).
 
     Extracts events (when the owner has event extraction on), marks the
@@ -367,9 +382,16 @@ def finish_processing(recording_id, events_transcript=None, events_summary=None,
 
     keep_error=True keeps the recording's error message, which mark_completed
     clears otherwise: the summary that failed after the transcript (#583).
+
+    catch_up=True: the scheduled catch-up summary (AC-4) keeps it COMPLETED, its completed_at, and rewrites only the exports.
     """
     recording = db.session.get(Recording, recording_id)
     if not recording:
+        return
+    if catch_up:
+        mark_completed(recording, keep_error=keep_error, keep_completed_at=True)  # M9: NULL stays
+        db.session.commit()
+        _rewrite_summary_exports(recording_id)
         return
     loaded_created_at = recording.created_at
     from src.utils.error_formatting import is_transcription_error
@@ -388,16 +410,7 @@ def finish_processing(recording_id, events_transcript=None, events_summary=None,
         apply_team_tag_auto_shares(recording_id)
     except Exception as e:
         current_app.logger.error(f"Auto-shares failed for recording {recording_id} (recording stays COMPLETED): {e}")
-    if ENABLE_AUTO_EXPORT:
-        try:
-            export_recording(recording_id)
-        except Exception as e:
-            current_app.logger.error(f"Auto-export failed for recording {recording_id} (recording stays COMPLETED): {e}")
-    if ENABLE_INQUIRE_MODE:
-        try:
-            queue_inquire_chunks(recording_id)
-        except Exception as e:
-            current_app.logger.error(f"Could not queue the Inquire chunks for completed recording {recording_id}: {e}")
+    _rewrite_summary_exports(recording_id)
     # The summary an edit asked for while the recording was processing.
     try:
         from src.services.reprocessing import run_deferred_follow_up_summary
@@ -767,7 +780,7 @@ def _generate_ai_title(recording):
 
 
 def generate_summary_only_task(app_context, recording_id, custom_prompt_override=None, custom_prompt_append=False,
-                               user_id=None, prompt_used=None, after_transcription=False):
+                               user_id=None, prompt_used=None, after_transcription=False, catch_up=False):
     """Generates only a summary for a recording (no title, no JSON response).
 
     Args:
@@ -786,13 +799,21 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
         after_transcription: the summary that follows a transcript (D#663).
             A failure leaves the recording SUMMARIZING for the job queue,
             which retries it or finishes the recording COMPLETED.
+        catch_up: the scheduled catch-up summary (AC-4) keeps it COMPLETED.
     """
-    with app_context:
+    from src.services.summary_log_quiet import quiet_scope_for
+    with quiet_scope_for(catch_up or after_transcription), app_context:
         recording = db.session.get(Recording, recording_id)
         if not recording:
             current_app.logger.error(f"Error: Recording {recording_id} not found for summary generation.")
             return
         loaded_created_at = recording.created_at
+
+        if catch_up and not summary_missing(recording):  # L3: a usable summary arrived meanwhile
+            mark_completed(recording, keep_completed_at=True, keep_error=True)
+            _check_recording_before_commit(recording_id, loaded_created_at)
+            db.session.commit()
+            return
 
         if not llm_config.is_configured('text'):
             current_app.logger.warning(f"Skipping summary generation for {recording_id}: OpenRouter client not configured.")
@@ -801,12 +822,14 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             db.session.commit()
             # enqueue set SUMMARIZING; like the other exits, finish_processing
             # sets COMPLETED and runs the steps that follow it (#412).
-            finish_processing(recording_id)
-            from src.services.webhook_dispatch import emit_summary_result
-            emit_summary_result(db.session.get(Recording, recording_id), ok=False, error="LLM client not configured")
+            finish_processing(recording_id, catch_up=catch_up)
+            if not catch_up:
+                from src.services.webhook_dispatch import emit_summary_result
+                emit_summary_result(db.session.get(Recording, recording_id), ok=False, error="LLM client not configured")
             return
 
-        recording.status = 'SUMMARIZING'
+        if not catch_up:
+            recording.status = 'SUMMARIZING'
         # This summary reads the transcript after the commit below, edits
         # included: a summary an edit deferred is not needed after it.
         from src.services.reprocessing import clear_deferred_follow_up_summary
@@ -822,9 +845,10 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             recording.summary = "[Summary skipped due to short transcription]"
             recording.clear_summary_prompt_used()
             db.session.commit()
-            finish_processing(recording_id)
-            from src.services.webhook_dispatch import emit_summary_result
-            emit_summary_result(db.session.get(Recording, recording_id), ok=True)
+            finish_processing(recording_id, catch_up=catch_up)
+            if not catch_up:
+                from src.services.webhook_dispatch import emit_summary_result
+                emit_summary_result(db.session.get(Recording, recording_id), ok=True)
             return
 
         # Prompt levels come from resolve_summary_instructions (owner's view of
@@ -986,11 +1010,14 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             prefix_cache_optimized,
         )
 
-        # Debug logging: Log the complete prompt being sent to the LLM
+        # Debug logging: full prompt, except scheduled flows (AC-9: lengths only).
+        from src.services.summary_log_quiet import debug_text
         current_app.logger.info(f"Sending summarization prompt to LLM (length: {len(prompt_text)} chars). Set LOG_LEVEL=DEBUG to see full prompt details.")
         current_app.logger.debug(f"=== SUMMARIZATION DEBUG for recording {recording_id} ===")
-        current_app.logger.debug(f"System message: {system_message_content}")
-        current_app.logger.debug(f"User prompt (length: {len(prompt_text)} chars):\n{prompt_text}")
+        debug_text(current_app.logger, f"System message: {system_message_content}",
+                   f"System message (length: {len(system_message_content)} chars)")
+        debug_text(current_app.logger, f"User prompt (length: {len(prompt_text)} chars):\n{prompt_text}",
+                   f"User prompt (length: {len(prompt_text)} chars)")
         current_app.logger.debug(f"=== END SUMMARIZATION DEBUG for recording {recording_id} ===")
 
         owner_language = recording.owner.ui_language if recording.owner else None
@@ -1021,7 +1048,7 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             raw_response = completion.choices[0].message.content
             current_app.logger.info(
                 f"Raw LLM response for recording {recording_id}: {len(raw_response or '')} characters")
-            current_app.logger.debug(f"Raw LLM response for recording {recording_id}: '{raw_response}'")
+            debug_text(current_app.logger, f"Raw LLM response for recording {recording_id}: '{raw_response}'")
 
             summary = clean_llm_response(raw_response) if raw_response else ""
             current_app.logger.info(f"Processed summary length for recording {recording_id}: {len(summary)} characters")
@@ -1049,9 +1076,10 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
             # so a share/export hiccup cannot reach the except below and
             # overwrite a good summary with an error.
             finish_processing(recording_id, events_transcript=formatted_transcription,
-                              events_summary=summary)
-            from src.services.webhook_dispatch import emit_summary_result
-            emit_summary_result(db.session.get(Recording, recording_id), ok=True)
+                              events_summary=summary, catch_up=catch_up)
+            if not catch_up:
+                from src.services.webhook_dispatch import emit_summary_result
+                emit_summary_result(db.session.get(Recording, recording_id), ok=True)
 
         except RecordingDeletedDuringJob:
             # Not a summary failure: nothing may be written to this id (#597).
@@ -1071,7 +1099,7 @@ def generate_summary_only_task(app_context, recording_id, custom_prompt_override
                             f"Error generating summary for recording {recording_id}", e)
             recording.summary = error_msg
             recording.clear_summary_prompt_used()
-            if not after_transcription:
+            if not after_transcription and not catch_up:
                 mark_failed(recording, error_msg)
             else:
                 # The recording is finished COMPLETED with its transcript;
@@ -2828,6 +2856,12 @@ def transcribe_with_connector(app_context, recording_id, filepath, original_file
                         # this guard is belt-and-suspenders so labelling never
                         # fails the transcription.
                         current_app.logger.warning(f"Failed to apply contextual speaker labelling: {auto_label_err}")
+
+            try:
+                from src.services import auto_speaker_naming
+                auto_speaker_naming.auto_name_speakers(recording)
+            except Exception as e:
+                current_app.logger.warning(f"Speaker auto naming failed for recording {recording_id}: {type(e).__name__}")
 
             will_auto_summarize, reason = _auto_summary_decision(recording)
 

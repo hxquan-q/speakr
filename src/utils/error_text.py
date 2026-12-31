@@ -51,11 +51,13 @@ _QUOTED = re.compile(r'"([^"\n]{%d,})"|\'([^\'\n]{%d,})\'|`([^`\n]{%d,})`|“([^
                      % ((ECHO_MIN_QUOTED,) * 4))
 
 
-def describe_error(error):
+def describe_error(error, quiet=False):
     """An exception as class, provider, status, code and message length.
 
     The message of a provider error can quote the transcript, the prompt or
-    the reply, so it is never part of the description.
+    the reply, so it is never part of the description. In quiet mode the
+    free-form provider code is left out too: a provider can echo transcript
+    words or speaker names into it.
     """
     parts = [type(error).__name__]
     provider = getattr(error, 'provider', None)
@@ -67,10 +69,11 @@ def describe_error(error):
     if isinstance(status, int) and not isinstance(status, bool):
         parts.append(f"status={status}")
     code = getattr(error, 'code', None)
-    if isinstance(code, int) and not isinstance(code, bool):
-        parts.append(f"code={code}")
-    elif isinstance(code, str) and _CODE.match(code):
-        parts.append(f"code={code}")
+    if not quiet:
+        if isinstance(code, int) and not isinstance(code, bool):
+            parts.append(f"code={code}")
+        elif isinstance(code, str) and _CODE.match(code):
+            parts.append(f"code={code}")
     try:
         length = len(str(error))
     except Exception:
@@ -89,9 +92,15 @@ def log_failure(logger, level, message, error, traceback=False):
     """
     if isinstance(level, str):
         level = getattr(logging, level.upper())
+    from src.services.summary_log_quiet import is_quiet
+    quiet = is_quiet()
     # stacklevel: the record names the caller, not this helper.
-    logger.log(level, f"{message}: {describe_error(error)}", stacklevel=2)
+    logger.log(level, f"{message}: {describe_error(error, quiet=quiet)}", stacklevel=2)
     if logger.isEnabledFor(logging.DEBUG):
+        if quiet:
+            # The scheduled flow holds content back: metadata only, no
+            # error text and no traceback (which can quote it).
+            return
         logger.debug(f"{message}: full error text: {error}", stacklevel=2,
                      exc_info=(type(error), error, error.__traceback__) if traceback else None)
 

@@ -252,5 +252,18 @@ def safe_json_loads(json_string, fallback_value=None):
             continue
 
     # All strategies failed
-    logger.error(f"All JSON parsing strategies failed for: {cleaned_json[:200]}...")
+    _log_parse_failure(cleaned_json)
     return fallback_value
+
+
+def _log_parse_failure(text):
+    """The ERROR line of an unparseable reply; quiet (scheduled flow): length only."""
+    try:
+        from src.services.summary_log_quiet import is_quiet
+        quiet = is_quiet()
+    except Exception:
+        quiet = False
+    if quiet:
+        logger.error(f"All JSON parsing strategies failed ({len(text)} chars)")
+    else:
+        logger.error(f"All JSON parsing strategies failed for: {text[:200]}...")

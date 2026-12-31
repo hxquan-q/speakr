@@ -1,0 +1,557 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "scheduled-oss-autosummary",
+  "reviewed_at": "2026-12-31T06:22:00+08:00",
+  "mode": "delegate",
+  "review_base": "c89d7fc63863ac5cffe988bcb9c5918d773ddd76",
+  "scope_source": "git+fixes+notes",
+  "summary": {
+    "total_files": 64,
+    "reviewed_files": 36,
+    "skipped_files": 28,
+    "reviewed_src_files": 20,
+    "reviewed_test_files": 5,
+    "reviewed_doc_files": 10,
+    "findings_total": 1,
+    "findings_by_severity": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 1
+    },
+    "defense_audit_entries": 10,
+    "blocked": false,
+    "budget": "hit the 50-minute cut-off (dispatched 05:30, stop notice 06:20). No new probing after the stop notice; static reading plus a few targeted probes/pytest runs done before it.",
+    "tests_executed": "with the repo-external fcntl shim (/tmp/df_t05/run_some.py): test_cp3_verify_r2.py + test_reprocess_follow_ups.py = 190 passed; test_cp3_verify_logic.py + test_cp3_verify_logs.py = 26 passed; test_cp3_verify_catchup.py + test_catch_up_summary.py = 27 passed; test_t04_fixes.py + test_t04_spr.py + test_t04_reverify.py + test_t04_fixes_log.py = 36 passed. Not re-run: the rest of the 1436-passed suite (accepted from 05-tests cp3_verify section).",
+    "r1_findings_status": {
+      "L3_high": "eliminated: processing.py:812-816 early exit does mark_completed(keep_completed_at=True, keep_error=True) -> _check_recording_before_commit -> commit, no finish_processing, no export/Inquire/events/shares/notices. Probe confirmed status COMPLETED, completed_at (value and NULL) kept, summary/error kept; deleted/reused row -> RecordingDeletedDuringJob -> queue drops job, nothing written (test_cp3_verify_r2 deleted/reused PASS). summary_missing() not looking at status is correct: enqueue set SUMMARIZING so needs_summary() (idle) would always be False; early exit restores COMPLETED explicitly.",
+      "L6_medium": "eliminated with one low ordering note (finding #1): failure branch clears deferred only for non-summary jobs (job_queue.py:985-987), dispatches at :1051; success dispatches at :859 after notices. catch_up failure: successor queued after commit (no notices for catch_up). after_transcription failure: successor is actually queued inside _finish_auto_summary -> finish_processing -> run_deferred_follow_up_summary BEFORE _emit_failure_notices (probe: run_deferred returned new job id, then failure_webhook/email, then completion webhook/email); outcome (exactly 1 active successor, SUMMARIZING, deferred cleared) correct. Cancel path keeps existing contract (settle_recording clears deferred; test_reprocess_follow_ups test_a_cancel_drops_the_deferred_summary passes) - acceptable, cancellation is a user action, not a lost edit request.",
+      "M9_medium": "eliminated: job_queue.py:995 mark_completed(recording, keep_error=True, keep_completed_at=catch_up); non-catch_up unchanged (keep_completed_at=False -> now). Probe + test_cp3_verify_r2 original/null PASS, test_summary_job_after_transcript regression PASS.",
+      "M15_low": "eliminated: auto_speaker_naming.py:287-288 owner_id and template read before _end_transaction_before_external_call; probe: before True, after False, identify entry_tx False. Note: identify_speakers_from_transcript itself calls SystemSetting.get_setting at :104/:123 which opens a new read transaction inside the call (pre-existing, not from auto_speaker_naming); the long-lived transaction from the auto naming path is ended as intended.",
+      "L7_residual_low": "eliminated (L7b): s3_log_quiet.py:32-33 _LOCAL_DEBUG includes src.app/src.utils.ffprobe/src.utils.ffmpeg_utils/src.utils.audio_conversion/src.audio_chunking, all DEBUG replaced by withheld placeholder while quiet; test_l7b PASS (leaks=0, manual keeps staging DEBUG, quiet_after False). All DEBUG calls in the import/ingestion chain go through current_app.logger (src.app) plus these module loggers - verified by grep.",
+      "NEST": "quiet_s3_logs now 2 (try/finally counted; was 4), helper _restore_mark/_quiet_logger; _run_claimed_job 7 ctrl-only (8 with with/try) = baseline 8; generate_summary_only_task 2 (3 with with), auto_name_speakers 2 (3 with with), summary_write_transaction 3 ctrl-only (4 with with/try) unchanged; all <=3 by contract rule (if/for/while/try/match)."
+    },
+    "mechanical": "lines: job_queue net 19 (+45/-26, 2019), processing net 34 (+62/-28, 3573), reprocessing 486, job_actions 486, job_cancel 407, speaker_identification 469, oss_import 419, oss_import_ledger 264, recording_filters 133, recording_outcome 73, error_text 336, json_parser 269, startup +15, init_db +6, recording +5; new modules auto_speaker_naming 323, s3_log_quiet 121, scheduled_oss_autosummary 426, summary_job_slot 205, summary_log_quiet 77; tests <=500 (test_scheduled_oss_autosummary 500, cp3 files 243/354/272/359). All within limits/exemptions.",
+    "redlines": "C1/C2: R2-added code/tests/docs read contain no real addresses/keys/buckets/paths; s3_log_quiet text and T04-notes use placeholders; tests use synthetic keys (OBJKEY-R2B, MANUAL-R2B). 03-tickets/01-spec carry the R2-SYNC backfill notes (spec axis).",
+    "coverage_rate": 0.5625,
+    "uncovered": "feature docs not re-read this round (00-requirement, 02-plan, T01-T03 notes, DEFERRED, research, QUEUE.md, 06-review-spec.json) and non-R2 test files (listed skipped) - only grep/snippet checks or execution without reading; real PostgreSQL/OSS/LLM not verified; formal switch not verified"
+  },
+  "defense_audit": {
+    "status": "present",
+    "entries": [
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "line": 39,
+        "kind": "optional_assertion",
+        "evidence": "_context_api() 2026-12-31 前为 try: from botocore.context import get_context, start_as_current_context except Exception: return None, None; 现为第 39-44 行,未变。requirements.txt:34 boto3>=1.43.118 已含 botocore.context; 本地 1.45.8; try/except 为老 botocore/无依赖环境兼容。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "line": 86,
+        "kind": "unreachable_branch",
+        "evidence": "R2 抽出 _restore_mark(ctx, old)（:86-94），try/except pass 包 delattr/setattr(ctx, _MARK, ...)；ctx 为 botocore ClientContext 普通对象，实际不可达；仅 finally 清理不遮挡主异常。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "line": 49,
+        "kind": "optional_assertion",
+        "evidence": "新增/沿用 getattr(_LOCAL, 'quiet', False)（:49 is_quiet、:102 quiet_s3_logs）：threading.local 属性首次访问缺失返回 False，进入时先前值 False，退出恢复；非能力检测、不掩盖失败。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "line": 73,
+        "kind": "optional_assertion",
+        "evidence": "install() 用 getattr(current, '_speakr_s3_quiet_factory', False) 判幂等标记：current 为任意 log record factory 函数/可调用对象，可能为内置默认工厂（无属性），必有意义的 getattr 缺省；非测试替身专用。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/summary_log_quiet.py",
+        "line": 61,
+        "kind": "optional_assertion",
+        "evidence": "D1 已移除 getattr(job,'job_type'/'params')；job_quiet 直接 job.job_type/job.params（R2 未改）；仍保留 json.loads 的 except (TypeError, ValueError) 兜 nullable Text 边界（src/models/processing_job.py params nullable）。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/utils/json_parser.py",
+        "line": 261,
+        "kind": "optional_assertion",
+        "evidence": "_log_parse_failure 里 try: from src.services.summary_log_quiet import is_quiet except Exception: quiet = False（R2 未改）；工具层单独调用时避免硬依赖，回退旧行为非安全降级。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/job_cancel.py",
+        "line": 233,
+        "kind": "optional_assertion",
+        "evidence": "_is_catch_up 用 getattr(job,'params',None)（:233）；job 可为 SimpleNamespace（测试）或 _view(job) 恒带 params；ProcessingJob.params nullable。R2 未改。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/auto_speaker_naming.py",
+        "line": 104,
+        "kind": "optional_assertion",
+        "evidence": "_placeholder_template 的 getattr(owner,'output_language'/'ui_language', None)（:104）；生产 owner 为 User ORM 两列均有，缺列回退默认模板；R2 在结束事务前调用（template 提前算），行为不变。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/auto_speaker_naming.py",
+        "line": 280,
+        "kind": "optional_assertion",
+        "evidence": "auto_name_speakers getattr(recording,'id',None) 记日志 + 外层 except Exception rollback 兜底（:320）；入口契约为 Recording ORM；R2 未改。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/oss_import_ledger.py",
+        "line": 148,
+        "kind": "unreachable_branch",
+        "evidence": "_reached_cap 在 claim_row 条件 UPDATE 影响 0 行后重查（M16 修复一部分），并发抢占时可达，非死代码；R2 未改。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      }
+    ]
+  },
+  "fix_impact": {
+    "status": "ok",
+    "items": [
+      {
+        "path": "src/tasks/processing.py",
+        "symbol": "generate_summary_only_task L3 early exit (812-816)",
+        "checked": "早退在 db.session.get(Recording) 后、任何写入前；mark_completed(keep_completed_at=True, keep_error=True) -> _check_recording_before_commit -> commit；不调用 finish_processing/_rewrite_summary_exports，不触 events/shares/导出/Inquire/notify。调用方 job_queue._run_summarization（catch_up=True 仅来自 queue_catch_up_summary 生成的 params）与 _run_reprocess_summary（不传 catch_up）。异常路径：_check 抛 RecordingDeletedDuringJob 由 _run_claimed_job 的 deleted/reused 分支处理（rollback + 删除 job，不写回，不重试）。早退后 recording.status=COMPLETED，_run_claimed_job 成功路径置 job completed 并 dispatch_deferred_follow_up（摘要组），如有运行期 defer 会派发新 summarize（probe: job 59 queued, SUMMARIZING）。summary_missing 不看 status 与 summary_missing/needs_summary 语义一致（recording_filters.py:98-124）；L3 判定仍在 LLM 配置检查之前，未配置时也早退 -> 符合原意图（无需稿）。测试 test_cp3_verify_catchup L3 2 条 + test_cp3_verify_r2 deleted/reused 2 条 + 成功路径 probe 均通过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_queue.py",
+        "symbol": "_run_claimed_job failure branch (985-1051): keep deferred for SUMMARY_JOB_TYPES; keep_completed_at=catch_up; dispatch after commit",
+        "checked": "同文件成功路径 :859、失败路径 :1051 均调用 summary_job_slot.dispatch_deferred_follow_up(job_type, recording_id)；dispatch 仅对 SUMMARY_JOB_TYPES 调 run_deferred_follow_up_summary，失败内部 catch 记 warning（summary_job_slot.py:80-92）。run_deferred_follow_up_summary 在 is_processing 或 _active_summary_job 时不消耗 deferred（reprocessing.py:402-423）。重试情形（job re-queued, notify_failure False）：dispatch 时 job 为 queued -> active -> deferred 保留，最终失败/成功时派发。取消路径：keeps 既有 settle_recording 清 deferred（test_reprocess_follow_ups PASS）。after_transcription 失败时 _finish_auto_summary -> finish_processing(非 catch_up) 内 run_deferred 先于 _emit_failure_notices 派发（finding #1，low 次序偏差，无数据错误）。M9 keep_completed_at=catch_up 对非 catch_up 为 False，mark_completed 写 now 不变。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_queue.py",
+        "symbol": "is_catch_up / dispatch_deferred_follow_up callers / M19 expression",
+        "checked": "is_catch_up 在 858/947/995/1007/1034 使用；dispatch 未对 non-summary 生效（is_background translate 等不清 deferred 也不会被派发）。所有调用方已在 R1 核过；R2 只改了失败分支与注释/表达式，嵌套 _run_claimed_job 7 ctrl（=基线）。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/auto_speaker_naming.py",
+        "symbol": "auto_name_speakers M15 ordering (282-319)",
+        "checked": "owner_id/template 在 _end_transaction_before_external_call 前读取；调用后 _recording_deleted + fresh 重读 + _write；probe entry_tx False、正常改名；模板依赖 output_language/ui_language（User ORM）且前算无副作用；_mark_only/plain 路径不变。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "symbol": "quiet_s3_logs / _restore_mark / _quiet_logger / factory / is_quiet",
+        "checked": "factory 与 incognito_logging.install 链接：s3 install 在 quiet_s3_logs 首次调用时执行（app.py 已在 import 时 install incognito），factory 调 previous（incognito）传递 _WITHHELD/None args；incognito 先包时 s3 在外层仍生效、后包时 s3 为 previous 仍生效。transfer 线程经 s3transfer futures get_context()/tasks start_as_current_context(ctx) 传播 mark（已核 botocore 1.45.8 源码）；退出 _restore_mark/delattr + entered.__exit__ + _LOCAL previous_local + _QUIET.reset。嵌套 2。_LOCAL_DEBUG 范围保守（全部 DEBUG withheld）为队长接受方案（T04-notes Open questions 2）；手动路径 is_quiet False -> 不变。测试 l7/l7b 通过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/scheduled_oss_autosummary.py",
+        "symbol": "_run_oss_import_cycle quiet_s3_logs scope",
+        "checked": "with quiet_s3_logs() 包住 _list_objects + _import_candidates + import_keys（含 download_file 线程）；scope 内 logger 为 src.app/urlib 等由 _LOCAL_DEBUG/_NOISY 覆盖；scope 退出后 INFO 日志（Scheduled OSS import: ...）在 quiet 外输出不受影响。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/summary_job_slot.py",
+        "symbol": "dispatch_deferred_follow_up / SUMMARY_JOB_TYPES / enqueue helpers",
+        "checked": "R2 未改本文件；dispatch 只派发摘要组，异常捕获记 warning；summary_write_transaction 4（含 try/with）、嵌套合规；调用方 reprocessing.queue_catch_up_summary、job_queue.enqueue、job_actions.retry 已在 R1 核。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/recording_outcome.py",
+        "symbol": "mark_completed(keep_completed_at)",
+        "checked": "keep_completed_at=True 不动 completed_at（保留 NULL 与值）；默认 False 行为不变；调用方 processing.finish_processing:392（catch_up；成功路径）、job_queue:995（catch_up 失败）、processing L3 早退、其余默认。probe + 测试通过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/recording_filters.py",
+        "symbol": "summary_missing / needs_summary",
+        "checked": "R2 未改；summary_missing 不看 status（L3 用途），needs_summary 要求 idle（L2 用途）；两处与 SQL needs_summary_condition 的空白处理差异沿用 R1（lstrip 前缀 vs SQL LIKE）极低风险。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_cancel.py / job_actions.py / reprocessing.py / speaker_identification.py / oss_import*.py / startup.py / init_db.py / recording.py / error_text.py / json_parser.py / summary_log_quiet.py",
+        "symbol": "R1-era changes not touched in R2",
+        "checked": "R2 未改；diff 复扫与 R1 一致（cancel catch_up 早退、retry_active_types、queue_catch_up_summary 回退计数、_active_summary_job 跳过、quiet_speaker_logs、claim_row 过期条件、max_attempts 透传、startup +15、init_db +6、recording +5、describe_error quiet、_log_parse_failure、job_quiet 直接属性）；全部在限内。",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/test_cp3_verify_r2.py / tests/test_cp3_verify_catchup.py / tests/test_cp3_verify_logic.py / tests/test_cp3_verify_logs.py",
+        "symbol": "R2 verification tests",
+        "checked": "新 R2 测试断言与实现一致（L3 status==COMPLETED/原 completed_at/无副作用/删复用不写回；M9 失败 NULL/原值；L6 失败+defer 恰 1 后继；M15 entry_tx False；L7b leaks=0/手动保留）。本复审实跑通过（见 tests_executed）。test_l6_after_transcription_failure docstring 与实现一致（后继在收尾阶段入队，但未验证通知先后）。",
+        "verdict": "ok"
+      }
+    ]
+  },
+  "file_verdicts": [
+    {
+      "path": "config/env.example",
+      "status": "reviewed",
+      "reason": "diff + new env block read; consistent, no R2 change"
+    },
+    {
+      "path": "docs/admin-guide/system-settings.md",
+      "status": "reviewed",
+      "reason": "S1 link removed, new section read"
+    },
+    {
+      "path": "docs/devflow/QUEUE.md",
+      "status": "skipped",
+      "reason": "not read this round (captain-maintained queue index; no code content)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/00-requirement.md",
+      "status": "skipped",
+      "reason": "not read this round (requirement doc unchanged in R2)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/01-spec.md",
+      "status": "reviewed",
+      "reason": "AC-4 sync wording (summarize+reprocess_summary slot) checked by grep/snippet"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/02-plan.md",
+      "status": "skipped",
+      "reason": "not read this round (plan unchanged in R2)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/03-tickets.md",
+      "status": "reviewed",
+      "reason": "R2-SYNC notes at :13 (K6/L4 backfill) and :17 (changed verdict) checked"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T01-notes.md",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T02-notes.md",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T03-notes.md",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T04-notes.md",
+      "status": "reviewed",
+      "reason": "CP3 R1 + CP3 R2 sections read and cross-checked against code"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/05-tests.md",
+      "status": "reviewed",
+      "reason": "CP3 R2 test_double_fix + cp3_verify sections read"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-fixes.md",
+      "status": "reviewed",
+      "reason": "R1/R2 rows, review_base c89d7fc, exclusion list read"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-logic-R1.json",
+      "status": "reviewed",
+      "reason": "R1 findings/open questions/defense_audit read"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-logic.json",
+      "status": "reviewed",
+      "reason": "initial review context skimmed in R1"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-spec-R1.json",
+      "status": "reviewed",
+      "reason": "findings/summary scanned for cross-axis context"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-spec.json",
+      "status": "skipped",
+      "reason": "not read this round (initial spec review context only)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/DEFERRED.md",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/research/similar-projects.md",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/STATE.md",
+      "status": "reviewed",
+      "reason": "R2 dispatch/history read (read-only)"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/00-requirement.md",
+      "status": "skipped",
+      "reason": "excluded per dispatch (unrelated CRLF dirty, other feature)"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic-R1.json",
+      "status": "skipped",
+      "reason": "excluded per dispatch (unrelated CRLF dirty, other feature)"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic.json",
+      "status": "skipped",
+      "reason": "excluded per dispatch (unrelated CRLF dirty, other feature)"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json",
+      "status": "skipped",
+      "reason": "excluded per dispatch (unrelated CRLF dirty, other feature)"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec.json",
+      "status": "skipped",
+      "reason": "excluded per dispatch (unrelated CRLF dirty, other feature)"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/01-spec.md",
+      "status": "skipped",
+      "reason": "excluded per dispatch (unrelated dirty file, other feature)"
+    },
+    {
+      "path": ".venv/",
+      "status": "skipped",
+      "reason": "excluded per dispatch (dependency tree)"
+    },
+    {
+      "path": "src/config/startup.py",
+      "status": "reviewed",
+      "reason": "diff read; +15, R2 unchanged"
+    },
+    {
+      "path": "src/init_db.py",
+      "status": "reviewed",
+      "reason": "diff read; +6, R2 unchanged"
+    },
+    {
+      "path": "src/models/recording.py",
+      "status": "reviewed",
+      "reason": "diff read; +5, R2 unchanged"
+    },
+    {
+      "path": "src/services/job_actions.py",
+      "status": "reviewed",
+      "reason": "diff read; retry_active_types, R2 unchanged"
+    },
+    {
+      "path": "src/services/job_cancel.py",
+      "status": "reviewed",
+      "reason": "diff read; catch_up settle branch, R2 unchanged"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "status": "reviewed",
+      "reason": "R2 changes (985-987, 995, 1041-1051, 859) read and probes run"
+    },
+    {
+      "path": "src/services/oss_import.py",
+      "status": "reviewed",
+      "reason": "diff read; max_attempts passthrough, R2 unchanged"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "diff read; M16 takeover condition, R2 unchanged"
+    },
+    {
+      "path": "src/services/recording_filters.py",
+      "status": "reviewed",
+      "reason": "read; summary_missing/needs_summary, R2 unchanged"
+    },
+    {
+      "path": "src/services/recording_outcome.py",
+      "status": "reviewed",
+      "reason": "read; mark_completed keep_completed_at, R2 unchanged"
+    },
+    {
+      "path": "src/services/reprocessing.py",
+      "status": "reviewed",
+      "reason": "deferred functions/sections read (350-468), diff scanned"
+    },
+    {
+      "path": "src/services/speaker_identification.py",
+      "status": "reviewed",
+      "reason": "identify entry + quiet helpers read; R2 unchanged"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "status": "reviewed",
+      "reason": "full file read; R2 M15 change verified by probe"
+    },
+    {
+      "path": "src/services/s3_log_quiet.py",
+      "status": "reviewed",
+      "reason": "full file read; R2 NEST + L7b change; nesting recomputed"
+    },
+    {
+      "path": "src/services/scheduled_oss_autosummary.py",
+      "status": "reviewed",
+      "reason": "full file read; quiet_s3_logs scope verified"
+    },
+    {
+      "path": "src/services/summary_job_slot.py",
+      "status": "reviewed",
+      "reason": "full file read; nesting recomputed; R2 unchanged"
+    },
+    {
+      "path": "src/services/summary_log_quiet.py",
+      "status": "reviewed",
+      "reason": "read; job_quiet D1, R2 unchanged"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "status": "reviewed",
+      "reason": "L3 early exit, finish_processing, failure path, transcribe hook read; R2 L3 verified by probe"
+    },
+    {
+      "path": "src/utils/error_text.py",
+      "status": "reviewed",
+      "reason": "diff read; M20 quiet, R2 unchanged"
+    },
+    {
+      "path": "src/utils/json_parser.py",
+      "status": "reviewed",
+      "reason": "diff read; M7 quiet, R2 unchanged"
+    },
+    {
+      "path": "tests/auto_speaker_naming_support.py",
+      "status": "skipped",
+      "reason": "not read this round (grep only); test_double_fix changed earlier"
+    },
+    {
+      "path": "tests/cp3_verify_support.py",
+      "status": "reviewed",
+      "reason": "fixture read (w snapshot/restore, _rec, _claim)"
+    },
+    {
+      "path": "tests/t04_fixes_support.py",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming.py",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming_flow.py",
+      "status": "skipped",
+      "reason": "not read this round (grep of test names only)"
+    },
+    {
+      "path": "tests/test_catch_up_summary.py",
+      "status": "skipped",
+      "reason": "executed (27 passed batch) but body not read this round; unchanged in R2"
+    },
+    {
+      "path": "tests/test_cp3_verify_catchup.py",
+      "status": "reviewed",
+      "reason": "L2-L6 sections read; executed"
+    },
+    {
+      "path": "tests/test_cp3_verify_logic.py",
+      "status": "reviewed",
+      "reason": "M15 section read; executed"
+    },
+    {
+      "path": "tests/test_cp3_verify_logs.py",
+      "status": "reviewed",
+      "reason": "L7/L7b sections and helpers read; executed"
+    },
+    {
+      "path": "tests/test_cp3_verify_r2.py",
+      "status": "reviewed",
+      "reason": "full file read; executed (190 passed with follow_ups)"
+    },
+    {
+      "path": "tests/test_overall_regression.py",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "tests/test_overall_regression_config.py",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "tests/test_scheduled_oss_autosummary.py",
+      "status": "skipped",
+      "reason": "not read this round"
+    },
+    {
+      "path": "tests/test_t04_fixes.py",
+      "status": "skipped",
+      "reason": "executed (36 passed batch) but body not read this round"
+    },
+    {
+      "path": "tests/test_t04_fixes_log.py",
+      "status": "skipped",
+      "reason": "executed (36 passed batch) but body not read this round"
+    },
+    {
+      "path": "tests/test_t04_reverify.py",
+      "status": "skipped",
+      "reason": "grep only; not read this round"
+    },
+    {
+      "path": "tests/test_t04_spr.py",
+      "status": "skipped",
+      "reason": "grep only; not read this round"
+    }
+  ],
+  "findings": [
+    {
+      "path": "src/services/job_queue.py",
+      "content": "R2-L6 的失败终态派发对 after_transcription 摘要失败不完全满足「旧任务收尾（commit/_finish_auto_summary/通知）先完成、最后派发 successor」（SPR-29）：失败分支在 job.status='failed' 提交（:1036）后先调 _finish_auto_summary（:1042）→ processing.finish_processing(keep_error=True, 非 catch_up) → finish_processing 末尾 run_deferred_follow_up_summary（processing.py:417）。此时 job 已是 failed（不在活跃槽）、recording 已 COMPLETED，run_deferred 立即消耗 deferred 并入队后继 summarize 作业（probe：run_deferred 返回新 job id 70，随后才输出 failure_webhook/failure_email/completion_webhook/completion_email）；行 :1051 的 dispatch_deferred_follow_up 再做一次时 deferred 已清，为 no-op。结果本身正确（恰 1 条活跃后继、旧 job failed、deferred 清空、终态 SUMMARIZING，与 test_cp3_verify_r2 断言一致），也无数据错误：后继作业先置 SUMMARIZING，_emit_completion_webhook 只跳过 FAILED、_emit_completion_email 不读 status，通知内容取 title/error_str 不变。仅是次序与成功终态（:859 在通知之后派发）及 SPR-29 文字不一致；catch_up 失败路径无此偏差（notify_failure=False，只在 :1051 派发）。定为 low（非 AC 行为，无丢数据/无重复通知），可保留并在 T04-notes/05-tests 注明，或后续让 _finish_auto_summary 内的 run_deferred 跳过（例如 finish_processing 加参数），不建议本轮为此改行数顶格的 job_queue。",
+      "start_line": 1041,
+      "end_line": 1051,
+      "category": "maintainability",
+      "severity": "low",
+      "suggestion_code": "# 可选修复（不动 job_queue 行数）：在 processing.finish_processing 增加 skip_deferred=False 参数或在 _finish_auto_summary 里传标记，让 after_transcription 失败时只在 _run_claimed_job:1051 派发\n# 或接受现状：在 T04-notes/05-tests 注明 after_transcription 失败后继在 finish_processing 末尾入队、catch_up 失败在 1051 派发"
+    }
+  ],
+  "open_questions": [
+    "R2-L6 取消路径不改（settle_recording 仍清 deferred，test_reprocess_follow_ups::test_a_cancel_drops_the_deferred_summary 锁定）：复审认为可接受——取消是用户主动动作，非编辑请求丢失；且改动会破坏既有验收契约。如需与失败终态统一请队长另判。",
+    "R2-L7b 保守方案（定时期 quiet 作用域内 _LOCAL_DEBUG 五个 logger 的全部 DEBUG withheld，不限于含路径的行）：会屏蔽定时导入期间这些 logger 的非路径诊断（如 ffmpeg 完成/清理信息），仅在定时导入作用域、DEBUG 级别；手动路径不变。队长已接受（T04-notes R2 Open questions 2）；如需收窄可改 _quiet_logger 按消息内容判断。",
+    "既有（非 R2 引入）风险：reprocessing.run_deferred_follow_up_summary 在入队前先清 follow_up_summary_user_id 并 commit（:419-420），若随后 queue_follow_up_summary 抛错/被共享槽拦下，编辑请求被保存但其 follow-up 摘要丢失（probe：dispatch 内 enqueue 抛 RuntimeError -> deferred=None、0 jobs）。该逻辑自 c89d7fc 起如此，R2 未改；本轮只登记，不判本轮缺陷。",
+    "M15 残留：auto_speaker_naming 结束后 identify_speakers_from_transcript 内部仍有 SystemSetting.get_setting（speaker_identification.py:104/:123）打开新读事务（非 auto_speaker_naming 引入，属既有识别的 DB 读取）；auto naming 长读事务已按 M15 结束，entry_tx=False。",
+    "未跑全量回归：本复审只实跑 4 个测试批次（190+26+27+36 passed）；其余 1436 回归沿用 05-tests cp3_verify 记录；真实 PostgreSQL/OSS/LLM 未验证。",
+    "03-tickets.md:13 ① 原句「在入队同一把锁/同一写序列化内」仍在，行末补注已说明 K6 例外（nullcontext+行写锁）；属业务轴 R2-SYNC 文字问题，非逻辑缺陷。"
+  ]
+}

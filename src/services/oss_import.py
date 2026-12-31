@@ -351,21 +351,23 @@ def _run_import(admin, key, etag, backend, bucket, placeholder, config, last_mod
             'recording_id': recording_id, 'error_code': None}
 
 
-def import_one(admin, key, config):
+def import_one(admin, key, config, max_attempts=None):
     """Import one object key; always returns a result dict for the key.
 
     An unexpected database error is contained to this key so the other keys
-    of the same request still run.
+    of the same request still run. max_attempts: the caller's per-object
+    attempt cap (the scheduled import passes its setting; manual imports
+    pass None, no cap).
     """
     try:
-        return _import_one(admin, key, config)
+        return _import_one(admin, key, config, max_attempts=max_attempts)
     except Exception as exc:
         db.session.rollback()
         _logger().error("OSS import failed for one key: %s", type(exc).__name__)
         return _failure(key, 'oss_import_failed')
 
 
-def _import_one(admin, key, config):
+def _import_one(admin, key, config, max_attempts=None):
     backend = _s3_backend()
     if backend is None:
         return _failure(key, 'oss_import_not_configured')
@@ -383,7 +385,8 @@ def _import_one(admin, key, config):
     last_modified = _parse_s3_time(head.get('LastModified'))
     if last_modified is not None and (now - last_modified).total_seconds() < config.stability_seconds:
         return _failure(key, 'oss_import_recently_modified')
-    placeholder, code = ledger.claim_row(bucket, key, etag, config.importing_timeout_seconds, now)
+    placeholder, code = ledger.claim_row(bucket, key, etag, config.importing_timeout_seconds, now,
+                                         max_attempts=max_attempts)
     if code:
         return _failure(key, code)
     existing = ledger.find_existing_recording(bucket, key, etag, admin)
@@ -396,13 +399,14 @@ def _import_one(admin, key, config):
                        last_modified)
 
 
-def import_keys(keys):
+def import_keys(keys, max_attempts=None):
     """Import each key for the first admin user.
 
     Returns (results, None), or (None, error_code) when the feature is off,
     the configuration is invalid, there is no S3 backend or no
     administrator to own the recordings.  One key failing never stops the
-    others.
+    others. max_attempts (optional): the per-object attempt cap passed to
+    claim_row; the manual call passes none, so manual imports stay uncapped.
     """
     config = load_config()
     if not config.enabled or config.config_error:
@@ -412,4 +416,4 @@ def import_keys(keys):
     admin = _admin_user()
     if admin is None:
         return None, 'oss_import_failed'
-    return [import_one(admin, key, config) for key in keys], None
+    return [import_one(admin, key, config, max_attempts=max_attempts) for key in keys], None

@@ -33,6 +33,8 @@ from src.models import OssAutoImportObject, RecordingExternalRef
 
 EXTERNAL_REF_SYSTEM = 'oss-import'
 EXTERNAL_REF_KIND = 'object'
+# Refusal code of claim_row when the automatic path's attempt cap is reached.
+MAX_ATTEMPTS_ERROR = 'oss_import_max_attempts'
 # A long download renews the placeholder at most this often (seconds).
 HEARTBEAT_EVERY_SECONDS = 30
 
@@ -143,15 +145,30 @@ class Placeholder:
                 and row.status == 'importing' and row.attempts == self.attempts)
 
 
-def claim_row(bucket, key, etag, timeout_seconds, now):
+def _reached_cap(bucket, key, etag, max_attempts):
+    """Whether the row now holds the attempt cap (after a lost update race)."""
+    row = OssAutoImportObject.query.filter_by(bucket=bucket, key=key, etag=etag).first()
+    return (row is not None and row.status != 'imported'
+            and (row.attempts or 0) >= max_attempts)
+
+
+def claim_row(bucket, key, etag, timeout_seconds, now, max_attempts=None):
     """(Placeholder, None) or (None, error_code).
 
     Inserts the importing row (the unique constraint lets one win), or takes
     over a failed row or an importing row whose placeholder expired.  An
     error code means the object is imported or held by a fresh placeholder.
+
+    max_attempts: the automatic path passes its per-object attempt cap. A row
+    that already reached it is refused with oss_import_max_attempts and the
+    conditional update never takes it past the cap (the check is repeated in
+    the UPDATE so a manual import raising the count in between still stops
+    the automatic claim). None (manual imports): no cap, as before.
     """
     row = OssAutoImportObject.query.filter_by(bucket=bucket, key=key, etag=etag).first()
     if row is None:
+        if max_attempts is not None and max_attempts < 1:
+            return None, MAX_ATTEMPTS_ERROR
         row = OssAutoImportObject(bucket=bucket, key=key, etag=etag, status='importing', attempts=1)
         db.session.add(row)
         try:
@@ -167,17 +184,27 @@ def claim_row(bucket, key, etag, timeout_seconds, now):
     if row.status == 'importing' and row.updated_at is not None:
         if row.updated_at >= now - timedelta(seconds=timeout_seconds):
             return None, 'oss_import_in_progress'
+    if max_attempts is not None and row.attempts >= max_attempts:
+        return None, MAX_ATTEMPTS_ERROR
     # Take over a failed row or an expired placeholder: the conditional
     # update lets exactly one caller win, and its attempts token is the
     # proof of ownership for every later write.
-    updated = (OssAutoImportObject.query
-               .filter(OssAutoImportObject.id == row.id,
-                       OssAutoImportObject.status == row.status,
-                       OssAutoImportObject.attempts == row.attempts)
-               .update({'status': 'importing', 'attempts': row.attempts + 1, 'updated_at': now},
-                       synchronize_session=False))
+    claim = (OssAutoImportObject.query
+             .filter(OssAutoImportObject.id == row.id,
+                     OssAutoImportObject.status == row.status,
+                     OssAutoImportObject.attempts == row.attempts))
+    if row.status == 'importing' and row.updated_at is not None:
+        # A heartbeat renewal of the holder only moved updated_at: the
+        # takeover must not drop a placeholder that was just renewed.
+        claim = claim.filter(OssAutoImportObject.updated_at <= now - timedelta(seconds=timeout_seconds))
+    if max_attempts is not None:
+        claim = claim.filter(OssAutoImportObject.attempts < max_attempts)
+    updated = claim.update({'status': 'importing', 'attempts': row.attempts + 1, 'updated_at': now},
+                           synchronize_session=False)
     db.session.commit()
     if not updated:
+        if max_attempts is not None and _reached_cap(bucket, key, etag, max_attempts):
+            return None, MAX_ATTEMPTS_ERROR
         return None, 'oss_import_in_progress'
     db.session.refresh(row)
     return Placeholder(row), None

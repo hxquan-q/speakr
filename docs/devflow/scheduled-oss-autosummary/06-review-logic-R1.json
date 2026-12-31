@@ -1,0 +1,630 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "scheduled-oss-autosummary",
+  "reviewed_at": "2026-12-31T03:10:00+08:00",
+  "mode": "delegate",
+  "review_base": "c89d7fc63863ac5cffe988bcb9c5918d773ddd76",
+  "scope_source": "git+fixes+notes",
+  "summary": {
+    "total_files": 56,
+    "reviewed_files": 36,
+    "skipped_files": 20,
+    "reviewed_src_files": 20,
+    "reviewed_test_files": 8,
+    "reviewed_doc_files": 7,
+    "findings_total": 5,
+    "findings_by_severity": {
+      "critical": 0,
+      "high": 1,
+      "medium": 2,
+      "low": 2
+    },
+    "defense_audit_entries": 8,
+    "blocked": false,
+    "budget": "hit 50-minute cut-off during the R1 re-review (dispatch 02:16, cut-off ~03:07); no new probes after the coordinator wrap-up message. Only static reading; tests not re-run.",
+    "verified_eliminated": {
+      "L1": "eliminated (auto_name_speakers wraps identify in summary_log_quiet.quiet_summary_logs()+quiet_speaker_logs(); log_failure/json_parser quiet; cp3 logs 3 tests)",
+      "L2": "eliminated (enqueue under recording row lock rechecks needs_summary via recording_filters.needs_summary; cp3 catchup test + c4/c5 fixture updated)",
+      "L3": "NOT eliminated: early return when summary_missing is false runs after enqueue set recording.status=SUMMARIZING and never restores COMPLETED; the worker then completes the job leaving the recording SUMMARIZING (finding #4 high); the cp3 L3 test only asserts status != 'FAILED'",
+      "L4": "eliminated (enqueue exception _restore_catch_up_attempts; 3 updated expectations 0; cp3 L4 + c7 expire_all)",
+      "L5": "eliminated (retry_active_types lock_recording + SUMMARY_JOB_TYPES; cp3 L5 two directions)",
+      "L6": "partially: success terminal dispatch fixed and tested; failure/cancel terminal still clears deferred (finding #1 medium / open question)",
+      "L7": "mostly: botocore/boto3/s3transfer/urllib3/httpx DEBUG + original filename DEBUG withheld, transfer thread + restore tested; residual ffprobe/ffmpeg staging-path DEBUG (finding #2 low, non-C1)",
+      "D1": "eliminated (job_quiet direct attributes; cp3 D1)",
+      "M7": "eliminated (json_parser quiet length-only; cp3 logs)",
+      "M8": "eliminated (start try/except ensure_since warning + thread starts; cp3 logic)",
+      "M9": "partially: success path finish_processing(catch_up=True) uses mark_completed(keep_completed_at=True) and keeps NULL/existing; the failure path job_queue.py:995 passes completed_at=recording.completed_at for catch_up, and mark_completed's 'completed_at or utcnow()' turns a NULL into now (finding #5 medium)",
+      "M10": "eliminated (catch_up branch before _has_transcript; cp3 M10 four transcripts; fallback this_run excludes catch_up)",
+      "M11": "eliminated (snapshot inside summary_write_transaction lock; cp3 M11)",
+      "M12": "eliminated (_appears_in unicode isalnum + CJK exception; cp3 M12 six cases)",
+      "M13": "eliminated (_sanitize identified_map non-str continue; cp3 M13 + contextual tests)",
+      "M14": "eliminated (_participants_with_real_names merge+dedupe+join_participants; cp3 M14)",
+      "M15": "partially: read transaction ended; owner.id reopens a short read transaction before the LLM call (finding #3 low / open question)",
+      "M16": "eliminated (takeover UPDATE requires expired updated_at; cp3 M16 + takeover tests)",
+      "M17": "eliminated (_import_skip uses oss_import._validate_key; cp3 M17 seven cases)",
+      "M18": "eliminated (already_imported counted skipped; cp3 M18)",
+      "M19": "eliminated (catch_up failure stored [Summary generation failed: ...]; cp3 M19)",
+      "M20": "eliminated (describe_error(quiet) omits provider code; cp3 M20)",
+      "M21": "partially: same as L6 (success dispatch works for catch_up; failure clears deferred found by reading)",
+      "S1": "eliminated (dead storage.md link removed; cp3 S1)"
+    },
+    "mechanical": "line counts within limits/exemptions (job_queue net 20 at cap, processing net 32, reprocessing 486, job_actions 486, job_cancel 407, speaker_identification 469, oss_import_ledger 264, error_text 336, json_parser 269, recording_filters 133, recording_outcome 73, startup +15, init_db +6, recording +5, new modules <=500; tests max 500). Control-flow nesting: all new/changed functions <=3 except s3_log_quiet.quiet_s3_logs = 4 with try/except/finally counted (2 with try/with exception-safe wrapper convention) — open question; summary_write_transaction = 3 ctrl-only. Cross-file import: processing.py line 32 imports summary_missing at module top (recording_filters imports db/models/error_formatting/search only — no cycle); summary_job_slot imports lazily inside functions.",
+    "redlines": "C1/C2: no real addresses/keys/buckets/paths in R1-added code/tests/docs reviewed; tests use synthetic SECRET-* and fake local server; s3_log_quiet docs mention no real bucket.",
+    "coverage_rate": 0.643,
+    "uncovered": "tests/* (8 of 16 not read: auto_speaker_naming.py/flow, overall_regression*.py, scheduled_oss_autosummary.py, t04_fixes_log.py, t04_reverify.py, t04_spr.py), docs/devflow/scheduled-oss-autosummary/{00-requirement,01-spec,02-plan,03-tickets,04-impl/T01..T03-notes,DEFERRED,research/similar-projects}.md, docs/devflow/QUEUE.md, 06-review-spec-R1.json; tests were not re-run (read-only); real PG/OSS/LLM not verified"
+  },
+  "defense_audit": {
+    "status": "present",
+    "entries": [
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "line": 37,
+        "kind": "optional_assertion",
+        "evidence": "_context_api() 用 try: from botocore.context import get_context, start_as_current_context except Exception: return None, None。真实生产依赖 requirements.txt:34 'boto3>=1.43.118'，本地安装 boto3/botocore 1.45.8（s3transfer 0.19.5）均提供 botocore.context（get_context/start_as_current_context，check 过源码）；try/except 只为生产环境若装更老 botocore（<1.32 无此模块）或测试环境缺 botocore 时退回线程本地变量路径，不是测试替身专用；但仓库 pin 的下限 1.43.118 已含。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "line": 109,
+        "kind": "unreachable_branch",
+        "evidence": "except Exception: pass 包 delattr/setattr(ctx, _MARK, ...)：ctx 是 botocore ClientContext dataclass 实例（普通对象，__dict__ 可写）；delattr 在 old is _MISSING 时属性本存在，setattr 仅属性名固定，实际不可达；仅为 finally 中清理不遮挡主异常。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/summary_log_quiet.py",
+        "line": 61,
+        "kind": "optional_assertion",
+        "evidence": "D1 已移除 getattr(job,'job_type'/'params')；当前 job_quiet 直接 job.job_type/job.params。仍保留 job.params 为空 falsy 分支 json.loads(...) if job.params else {}，且 except (TypeError, ValueError) 兜 params 非法 JSON/非 Text 的边界值——ProcessingJob.params 是 nullable Text（src/models/processing_job.py:38），生产可由旧数据/坏 JSON 触发，不是测试替身专用。初审判 Int 上 keep 仍成立。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/utils/json_parser.py",
+        "line": 262,
+        "kind": "optional_assertion",
+        "evidence": "_log_parse_failure 里 try: from src.services.summary_log_quiet import is_quiet except Exception: quiet = False。python_parser 是工具层模块（src/utils/），summary_log_quiet 是 services 层（src/services/）；导入走绝对 src 包名不会有正式循环；except 是在 provider/json_parser 单独被测试或工具调用时避免硬依赖，回退 quiet=False 保持旧行为（非安全降级：只在导入失败时回到旧格式）。唯一生产调用方为 speaker_identification 与 safe_json_loads 内部；正常 path 有 summary_log_quiet 模块即为走真实实现。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/job_cancel.py",
+        "line": 233,
+        "kind": "optional_assertion",
+        "evidence": "_is_catch_up(job) 用 getattr(job,'params',None) 而非直接 job.params。job 在生产里可以是 _view(job) 或 settle_recording 传入的 SimpleNamespace（tests/test_reprocess_follow_ups.py:508 等构造 params=None；_view 总带 params=job.params）。ProcessingJob.params nullable=True 可为 None，所以 getattr 兼容 None/缺属性；只有测试内一些 SimpleNamespace 不传 params 时走缺省，但生产 job ORM 行恒有 params 属性（nullable Text）。属兼容旧调用口径的防御，不达 double_only（double 传递 params=None 也覆盖）。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/auto_speaker_naming.py",
+        "line": 104,
+        "kind": "optional_assertion",
+        "evidence": "_placeholder_template 里 getattr(owner,'output_language'/'ui_language', None)：生产 owner 是 User ORM（src/models/user.py 两列均有）；测试可能传 SimpleNamespace/None。为可读性兼容可选属性读取，不是能力检测；缺列则回退 DEFAULT_PLACEHOLDER_TEMPLATE（中文 '发言人 {{number}}'），AC-5 期望配置 locale 模板，默认回退属合理缺省。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/auto_speaker_naming.py",
+        "line": 280,
+        "kind": "optional_assertion",
+        "evidence": "auto_name_speakers 用 getattr(recording,'id',None) 记日志、外层 catch Exception 兜底：入口契约是传入 Recording（生产 processing.py:2860 传 ORM 对象）；getattr 让日志行在缺失对象时仍安全。非能力检测、非分支回落逻辑。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      },
+      {
+        "path": "src/services/oss_import_ledger.py",
+        "line": 206,
+        "kind": "unreachable_branch",
+        "evidence": "_reached_cap 在 claim_row 条件 UPDATE 影响 0 行后重查判定 is cap：普通失败（row.status='failed' 且 attempts 未到上限）条件 UPDATE 正常会成功，只有并发 manual/auto 抢先将 attempts 提到 max 或正在 importing 被抢占时影响 0 行并_reached_cap=True；这是并发防重入的合法分支（M16 修复的一部分），不是不可达死代码。",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      }
+    ]
+  },
+  "fix_impact": {
+    "status": "issues_found",
+    "items": [
+      {
+        "path": "src/services/reprocessing.py",
+        "symbol": "queue_catch_up_summary / _restore_catch_up_attempts",
+        "checked": "调用方 scheduled_oss_autosummary._run_catch_up_summary_cycle:346；同文件 queue_follow_up_summary、queue_summary_reprocess（summary_write_transaction 锁）、tests/test_catch_up_summary、test_t04_fixes、test_cp3_verify_catchup。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/reprocessing.py",
+        "symbol": "queue_summary_reprocess (restore_state under lock)",
+        "checked": "锁内 fresh=db.session.get(Recording) 后 snapshot；锁外调用 api_v1.py:4239/recordings.py:690/1008/4072；test_t04_spr/reverify/overall_regression 均通过记录。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/reprocessing.py",
+        "symbol": "run_deferred_follow_up_summary / _active_summary_job",
+        "checked": "调用方 job_queue._run_claimed_job:830、summary_job_slot.dispatch_deferred_follow_up、processing.finish_processing:417；注意失败终态清 deferred 路径见 findings #1。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/summary_job_slot.py",
+        "symbol": "summary_write_transaction / enqueue_lock / prepare_enqueue / catch_up_still_wanted / retry_active_types / dispatch_deferred_follow_up / commit_job / wake_or_defer / wake_after_commit",
+        "checked": "调用方 job_queue.enqueue:1514-1595、job_actions.retry:212-221、reprocessing queue_summary_reprocess:334、queue_catch_up_summary:446-454、job_queue._run_claimed_job:830；锁序：summary_write_transaction rollback→connection→_enqueue_lock→lock_recording→查活跃→commit→放锁→wake；catch_up 取 nullcontext 靠 recording 行写锁；嵌套控制流 3（try-try-try 全计为 4，与 T04 口径不同见 summary）。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_queue.py",
+        "symbol": "enqueue (catch_up_still_wanted / reused_job / wake_or_defer)",
+        "checked": "调用方 reprocessing 5 处 + 其它队列调用方 enqueue 各路径；enqueue 返回 None 仅在 L2（不需摘要）时发生，且调用方 queue_catch_up_summary 显式判断 created_job_id；其它直接调用方（api/recordings.py:117, recording_ingestion 等）不走 catch_up 参数路径，不会触碰 None；job_queue.enqueue 外层 enqueue_scope。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_queue.py",
+        "symbol": "_run_claimed_job (dispatch_deferred_follow_up after terminal commit / catch_up failure text M19 / notice suppression)",
+        "checked": "成功分支 commit 后才 dispatch；失败分支 catch_up 失败文本 [Summary generation failed: ...]、notify_failure False；同文件 _finish_canceled 与 catch_up 取消语义由 job_cancel 判定；发现失败终态 deferred 被清（findings #1）。; also M9 NULL completed_at overwritten on failure path (finding #5)",
+        "verdict": "broken"
+      },
+      {
+        "path": "src/services/job_queue.py",
+        "symbol": "_process_job (job_quiet scope)",
+        "checked": "job_quiet(job) 包住 _run_claimed_job（含 job_control/recording_scope），使 log_failure/refusal 在 quiet 内；job_quiet 对非 summarize 返回 nullcontext；与 summary_log_quiet._DropLlmDetails filter 互不冲突（都按 ContextVar）。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_queue.py",
+        "symbol": "is_catch_up",
+        "checked": "调用方 job_queue:858/948/957/995/1008/1038/1273、job_cancel._is_catch_up、scheduled（无）；语义 isinstance(params,dict) and params.get('catch_up')，对 params None 安全。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_actions.py",
+        "symbol": "retry (retry_active_types)",
+        "checked": "调用方 admin.py jobs routes 及 api/recordings 重试入口；被拒时先 db.session.rollback() 释放 lock_recording 写锁再 _refuse；非摘要组 active_types=(job_type,) 无锁行为不变；test_job_actions_paths/owner 过，③ cp3 L5 双向用例过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_cancel.py",
+        "symbol": "settle_recording (catch_up early branch) / _is_catch_up / finish_canceled_job fallback",
+        "checked": "调用方 job_queue._finish_canceled、job_cancel.cancel_job:320；快照恢复分支（job_type not in _TRANSCRIPTION_SIDE and state is not None）保持在前、catch_up 特判在 _has_transcript 之前；fallback _settle_by_transcript this_run 排除 catch_up；test_t04_fixes A1-A4、test_cp3 M10 过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/recording_filters.py",
+        "symbol": "summary_missing / needs_summary",
+        "checked": "调用方 summary_job_slot.still_needs_summary→catch_up_still_wanted、processing.generate_summary_only_task:813；语义：idle 用 IN_PROGRESS_STATUSES 判断，summary 空或带 SUMMARY_NEEDS_PREFIXES；与 SQL needs_summary_condition 差异：SQL 用 trim(column)==''/LIKE 不区分 lstrip 空白前缀，Python 用 summary.lstrip().startswith —— 对 '   [Summary generation failed' 前者 SQL 不匹配、后者匹配，属边界差异极低风险；测试 test_recording_filters/test_cp3 L2/L3 过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/recording_outcome.py",
+        "symbol": "mark_completed(keep_completed_at)",
+        "checked": "调用方 processing.finish_processing:393（catch_up=True，keep_completed_at=True）、job_queue:995（catch_up 时传原 completed_at 而不是 keep_completed_at，效果相同但对 NULL 值走 completed_at=None → utcnow 分支！见 findings），job_cancel:155、processing:408/499 不传默认 False 行为不变；③ cp3 M9 测 finish_processing catch_up 路径，job_queue 995 的 catch_up NULL 路径是否被测需 verify。",
+        "verdict": "broken"
+      },
+      {
+        "path": "src/services/auto_speaker_naming.py",
+        "symbol": "auto_name_speakers / _write / _participants_with_real_names / _appears_in / _owner_if_admin / _mark_only / _placeholder_template / _legal quiet",
+        "checked": "调用方 processing.transcribe_with_connector:2859-2861；voice_profiles.record_label_names 不 commit（由 _write 后 commit）；M15 owner.id 重开事务见 findings；_write 身份核验 _still_own_row→processing._check_recording_before_commit；_appears_in CJK/非 CJK 规则与 tests 对齐；_eligible 读 SystemSetting/config 每回 load_config。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/speaker_identification.py",
+        "symbol": "identify_speakers_from_transcript quiet_speaker_logs / _debug / _sanitize_identified_map",
+        "checked": "调用方 api/recordings.py:913 手动 auto_identify_speakers（不进入 quiet），api/recordings.py:427 apply_contextual_auto_labels，auto_speaker_naming:300；非字符串值现 continue（省略键）→自动命名保留 SPEAKER_xx，上下文路径返回空串语义不变（manual 路径 _sanitize 对 contextual candidate 仅允许 allowed 名）；test_contextual_speaker_labelling/generic_speaker_labels 回归通过记录。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/oss_import_ledger.py",
+        "symbol": "claim_row (M16) / _reached_cap",
+        "checked": "调用方 oss_import._import_one（max_attempts 透传）；手动 import 传 None 行为不变；条件 UPDATE 在 importing 行加 updated_at <= now-timeout、attempts < max；0 行更新时 _reached_cap 判 cap；test_oss_import_takeover/ledger 及 cp3 M16 过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/oss_import.py",
+        "symbol": "import_keys/import_one/_import_one max_attempts passthrough",
+        "checked": "调用方 api/oss_import.py:85 手动不传 max_attempts=None；scheduled:275 传 max_attempts=cfg.max_import_attempts；api 路由/测试通过记录；行为无回归。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/scheduled_oss_autosummary.py",
+        "symbol": "_run_oss_import_cycle (quiet_s3_logs) / _import_skip / _count_import_results / start (ensure_since try) / _run_catch_up_summary_cycle",
+        "checked": "quiet_s3_logs 包住 list+import_keys（含 download 线程靠 botocore context mark）；M17 用 oss_import._validate_key；M18 already_imported 计 skipped；M8 start try/except 记 warning 并启动线程；_catch_up_candidates SQL 排除 active（summarize/reprocess_summary）与 attempts 上限；调用方 startup.run_startup_tasks:556-560、run_cycle；③ cp3 过；L7 残留见 findings。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "symbol": "quiet_s3_logs / install / factory",
+        "checked": "install 与 incognito_logging.install 交互：incognito 在 app.py:151-152 安装一次（_installed=True 早），s3_log_quiet.install 在其后包装 current factory，调 previous（incognito 的）——两者都在 AND 条件：incognito 先判 _active 替换记录，随后 s3 factory 收到被替换的 msg，逐层不变；s3_log_quiet 若先装（import 时？不，静默在调用时；只有 run_cycle 时 quiet_s3_logs 触发），incognito 再 install 的 factory 先判 _active 再调 previous（s3 factory），s3 仍生效；线程安全见 factory 闭包只读 _MISSING，quiet 进入/退出对 _QUIET/_LOCAL/_MARK 用 token/恢复；context 退出用 delattr 恢复；transfer 线程通过 s3transfer futures get_context→start_as_current_context(ctx) 拷贝（deepcopy）context 对象，mark 属性复制；已核 botocore 1.45.8 源码。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/summary_log_quiet.py",
+        "symbol": "job_quiet (D1) / _DropLlmDetails / quiet_scope_for / debug_text",
+        "checked": "job_quiet 直接访问 job.job_type/params；filter 只对 src.services.llm DEBUG 以 Refusal:/Tool calls: 开头的 msg 在 quiet 时丢弃；is_quiet 在 error_text/json_parser 调用；test_t04_fixes_log/cp3 logs 过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/tasks/processing.py",
+        "symbol": "generate_summary_only_task L3 / finish_processing catch_up M9 / _rewrite_summary_exports / transcribe_with_connector auto_speaker_naming hook",
+        "checked": "L3 在 db.session.get(Recording) 之后、任何写入之前；finish_processing catch_up 仅 mark_completed(keep_completed_at=True)+commit+_rewrite_summary_exports；普通路径把 export/inquire 抽成 helper 后行为不变（调用 extract_events/apply_team_tag_auto_shares/export/inquire 顺序保持）；hook 在转写后 auto_name_speakers。; L3 early return leaves status SUMMARIZING (finding #4 high)",
+        "verdict": "broken"
+      },
+      {
+        "path": "src/utils/error_text.py",
+        "symbol": "describe_error(quiet) / log_failure quiet",
+        "checked": "调用方 describe_error 多处旧调用不传 quiet 行为不变；log_failure quiet 时 metadata 无 provider code，跳过 DEBUG 全文；json_parser M7 同路径；测试 test_log_content/error_text 过。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/utils/json_parser.py",
+        "symbol": "safe_json_loads _log_parse_failure",
+        "checked": "其余调用方不进入 quiet 时输出原样；quiet 时只长度；异常路径 try/except ImportError 回退；无其它函数改动。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/config/startup.py / src/init_db.py / src/models/recording.py / config/env.example / docs/admin-guide/system-settings.md",
+        "symbol": "startup lock+initialize, migration two columns, model columns, env docs, S1 link removal",
+        "checked": "S1 已验证删除 storage.md 链接；行数 net: startup +15、init_db +6、recording +5；无 R1 改动（沿用 T01-T04）。",
+        "verdict": "ok"
+      },
+      {
+        "path": "tests/auto_speaker_naming_support.py / tests/t04_fixes_support.py / tests/test_catch_up_summary.py / tests/test_t04_fixes.py",
+        "symbol": "T1-T8 fixture hygiene + L4 expectations + c4/c5 fixtures",
+        "checked": "fixture 快照并恢复 SystemSetting、先登记 users 后 _rec、_answer(None) 返回 None；c4/c5 summary 改失败占位并同步断言；L4 三条期望 0 且 DB 重读；无测试文件超 500 行（test_scheduled_oss_autosummary 500 顶格）。",
+        "verdict": "ok"
+      }
+    ]
+  },
+  "file_verdicts": [
+    {
+      "path": "config/env.example",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/admin-guide/system-settings.md",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/devflow/QUEUE.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/00-requirement.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/01-spec.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/02-plan.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/03-tickets.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T01-notes.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T02-notes.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T03-notes.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T04-notes.md",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/05-tests.md",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-fixes.md",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-logic.json",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-spec-R1.json",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-spec.json",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/DEFERRED.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/STATE.md",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/research/similar-projects.md",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/01-spec.md",
+      "status": "skipped",
+      "reason": "unrelated dirty file (other feature); excluded per dispatch"
+    },
+    {
+      "path": "src/config/startup.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/init_db.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/models/recording.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/job_actions.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/job_cancel.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/oss_import.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/recording_filters.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/recording_outcome.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/reprocessing.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/s3_log_quiet.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/scheduled_oss_autosummary.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/speaker_identification.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/summary_job_slot.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/services/summary_log_quiet.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/utils/error_text.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "src/utils/json_parser.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/auto_speaker_naming_support.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/cp3_verify_support.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/t04_fixes_support.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming_flow.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "tests/test_catch_up_summary.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/test_cp3_verify_catchup.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/test_cp3_verify_logic.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/test_cp3_verify_logs.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/test_overall_regression.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "tests/test_overall_regression_config.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "tests/test_scheduled_oss_autosummary.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "tests/test_t04_fixes.py",
+      "status": "reviewed",
+      "reason": "current content and diff against c89d7fc read; R1-relevant functions inspected"
+    },
+    {
+      "path": "tests/test_t04_fixes_log.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "tests/test_t04_reverify.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    },
+    {
+      "path": "tests/test_t04_spr.py",
+      "status": "skipped",
+      "reason": "not read before the 50-minute budget cutoff (feature docs/notes/test file not changed in R1, or only skimmed); NOT counted as passed — see summary.uncovered"
+    }
+  ],
+  "findings": [
+    {
+      "path": "src/tasks/processing.py",
+      "content": "L3 早退把录音卡在 SUMMARIZING：generate_summary_only_task(catch_up=True) 在第 813-814 行 `if catch_up and not summary_missing(recording): return` 直接返回，未把 recording.status 从 SUMMARIZING 恢复成 COMPLETED，也未清 deferred。catch_up job 由 job_queue.enqueue 将 recording.status 置为 'SUMMARIZING'（job_queue.py:1565-1566，SUMMARY_JOBS 分支无 catch_up 例外），worker 返回后 _run_claimed_job 只把 job 置 completed，无任何路径恢复 recording 状态；结果：合理解锁后录音永久停在 SUMMARIZING（被 is_processing 拒绝一切 reprocess、页面/轮询把它当处理中、needs_summary_condition 的 idle 条件不再匹配，后续补摘要也永远选不到）。test_cp3_verify_catchup.py:122 的 L3 用例只断言 out.status != 'FAILED'，未断言 COMPLETED，因此漏过。与业务轴报告的 L3 早退问题同源。",
+      "start_line": 813,
+      "end_line": 814,
+      "category": "bug",
+      "severity": "high",
+      "suggestion_code": "if catch_up and not summary_missing(recording):\n    if recording.status != 'COMPLETED':\n        restore_status(recording, 'COMPLETED')  # from src.services.recording_outcome import restore_status\n        db.session.commit()\n    return\n# 并把 test_cp3_verify_catchup 的 L3 用例断改为 assert out.status == 'COMPLETED'"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "content": "L6/M21 修复只在成功终态 commit 之后派发 deferred follow-up（_run_claimed_job:830 调用 summary_job_slot.dispatch_deferred_follow_up(job_type, recording_id)）。失败/cancel 路径仍走 job_queue.py:985-987 clear_deferred_follow_up_summary(recording)，catch_up 或 after_transcription 摘要失败时一个在 job 运行中经 follow_up_summary_after_edit 被延迟的编辑后摘要请求被静默丢弃；8 天前 reprocessing.py:385-389 的 docstring 明确写「a failure, a cancel ... clears it」。修复前 finish_processing 在被调时（摘要任务内）就可能派发，失败时已清；无回归但 L6 修法未覆盖「编辑在 catch_up 运行中被延迟、随后 catch_up 失败」分支；tests/test_cp3_verify_catchup.py 只测成功终态，未测失败终态。严重度按原 finding #5/#27 对 deferred follow-up 丢的定级（medium）计，不改 AC-4 必需行为（catch_up 失败不跑收尾）。",
+      "start_line": 822,
+      "end_line": 830,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "# 明确语义二选一并加失败终态用例：\n# A) 失败终态也派发（保持用户编辑的后继摘要不丢）：\n#   在 job_queue.py failure 分支 clear_deferred_follow_up_summary(recording) 之前加入\n#   if job_type in summary_job_slot.SUMMARY_JOB_TYPES: summary_job_slot.dispatch_deferred_follow_up(job_type, recording_id)\n# B) 保留清空，但把 reprocessing.py docstring 与产品语义写出：catch_up 失败时编辑后的摘要请求被丢弃，并在 test_cp3_verify_catchup 增加失败终态断言锁定。"
+    },
+    {
+      "path": "src/services/s3_log_quiet.py",
+      "content": "L7 的 quiet_s3_logs 只对日志记录器/阈值做静默，未覆盖 scheduled 导入路径在 ingestion 中经 src.utils.ffprobe 打出的 DEBUG 行：oss_import._ingest_form → get_creation_date(source.local_path(), use_file_mtime=False) → creation_date_from_probe(..., filename=filepath)（src/utils/ffprobe.py:620 改用 file 的 mtime 前会 logger.debug 'No creation date found for {filename}'；_get_duration_from_packets 的 'Packet scan failed for {filename}'）。filename 为 ObjectStorageSource.stage() 的临时路径（tempfile.mkdtemp(prefix='speakr_oss_import_') + '/object.bin'），不含对象 key，因此不是 C1 凭据/桶名/对象 key 泄漏；但 L7 要求「定时 OSS 导入全程 DEBUG 不含对象 key/桶/前缀」扩展成全量扫描后，这些行仍带内部临时路径标签。另 src/utils/ffmpeg_utils.py:666 'Running FFmpeg command: ...'（含 filepath）在 convert_in_request 同步转换时也会打。属 L7 自制范围结论外的残留，非 blocking，建议队长确认是否纳入；不自行扩范围。",
+      "start_line": 57,
+      "end_line": 60,
+      "category": "security",
+      "severity": "low",
+      "suggestion_code": "# 最小做法：在 _filename_detail 或 filter 中一并覆盖 src.utils.ffprobe / src.utils.ffmpeg_utils 在 quiet 时含临时 staging 路径的 DEBUG 行（或改 ffprobe 的这几处为 loggable_path()）；若是刻意不覆盖，在 T04-notes/S3_log_quiet docstring 写明「quiet 只管 S3 SDK 与文件名行，ffprobe/ffmpeg 的本地 staging 路径属预期」。"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "content": "M15 观察确认（与 ③ cp3_verify 的结论一致）：_end_transaction_before_external_call(recording) 结束后，第 301 行 owner.id 访问被过期属性（owner 来自 _eligible 的 db.session.get 且 commit 使其过期）触发一次隐式 SELECT，重新开一个短读事务；identify_speakers_from_transcript 入口 db.session().in_transaction() 实测仍为 True。旧长读事务已提交且不加锁，PostgreSQL 上 idle_in_transaction_session_timeout 下仍会有一个持有连接/快照的短读事务跨越整段 LLM 调用（只读、无写锁），在连接池紧张或服务器 worker 超时时可能被服务端断开，导致识别后 _recording_deleted 读到空/异常而被外层 except 捕获（标记失败返回 False）。修法极小：在 _end_transaction_before_external_call 之前取 owner_id = owner.id（或让 _eligible 返回纯 id），调用传 owner_id。",
+      "start_line": 296,
+      "end_line": 301,
+      "category": "performance",
+      "severity": "low",
+      "suggestion_code": "owner_id = _eligible(recording)\nif owner_id is None:\n    return False\n...\n_end_transaction_before_external_call(recording)\nwith summary_log_quiet.quiet_summary_logs(), speaker_identification.quiet_speaker_logs():\n    identified_map = speaker_identification.identify_speakers_from_transcript(segments, owner_id)"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "content": "M9 的 NULL completed_at 保留只在成功出口做了（finish_processing(catch_up=True) 用 mark_completed(keep_completed_at=True)）。catch_up job 失败走 job_queue.py:993-995：auto_summary 为 True（catch_up params 带 after_transcription=True），调用 mark_completed(recording, completed_at=recording.completed_at if catch_up else None, keep_error=True)；原 completed_at 为 NULL 时 completed_at=None → mark_completed 的 `completed_at or datetime.utcnow()` 写成失败时刻。catch_up 失败后录音保持 COMPLETED，但 NULL 的 completed_at 被改写为 now。needs_summary_condition 不要求 completed_at，NULL 行/旧数据可达；cp3 M9 只测 finish_processing 成功路径，失败出口用例用非 NULL COMPLETED_AT。",
+      "start_line": 993,
+      "end_line": 996,
+      "category": "bug",
+      "severity": "medium",
+      "suggestion_code": "if auto_summary:\n    if catch_up:\n        mark_completed(recording, keep_error=True, keep_completed_at=True)\n    else:\n        mark_completed(recording, keep_error=True)"
+    }
+  ],
+  "open_questions": [
+    "嵌套口径（交队长）：summary_job_slot.summary_write_transaction 控制流嵌套 3（if/try 计、with 不计）；s3_log_quiet.quiet_s3_logs 控制流 4（嵌套 try/except/finally 全计；按 artifact-contract「不数函数/类/回调，只数 if/for/while/try/switch/match」是 4，超过 ≤3 上限但属新文件、try/except 资源清理包装；按 T04「try/with 异常安全包装口径」原计算 2）。请队长裁定是否记 maintainability/medium 或豁免。",
+    "M15 owner.id 读重开短读事务（见 findings #3，low）：建议回派 ② 用提前 owner_id 的 3 行改动，或队长裁定接受。",
+    "L7 残留 ffprobe/ffmpeg_utils DEBUG staging 路径（见 findings #2，low）：建议队长裁定是否纳入或维持已接受范围。",
+    "L6 失败终态 deferred 被清（见 findings #1，medium）：请队长裁定，若按原 finding #5 只要求成功终态不丢则可接受并补测试锁定失败语义；若要求编辑不被失败丢弃则回派 ②。",
+    "未跑测试（本单为只读复审，遵守派单不跑测试）：所有「测试通过」引用均来自 05-tests.md / T04-notes.md 自述（③ cp3_verify 1579 passed、42 cp3 用例），本复审只做静态阅读未独立复跑。",
+    "真实 PostgreSQL / 真实 OSS / 真实 LLM/ASR、正式环境开关：未验证（沿用 05-tests 未实证项）。",
+    "行数：本复审未改任何文件；R1 净增核对：job_queue 净 20 顶格（43-23）、processing 净 32（60-28）、reprocessing 净 57（486 行）、job_cancel 净 20（407）、job_actions 净 4（486）、speaker_identification 净 37（469）、oss_import_ledger 净 27（264）、recording_filters +29（133）、recording_outcome +3（73）、error_text 净 9（336）、json_parser 净 13（269）、startup +15、init_db +6、recording +5；新模块 s3_log_quiet 119、summary_job_slot 205、summary_log_quiet 77、auto_speaker_naming 320、scheduled_oss_autosummary 426；测试 max 500（test_scheduled_oss_autosummary 顶格）——均在限/豁免内。",
+    "未读全的候选文件见 file_verdicts.skipped（feature 文档/notes/部分测试未逐行读）；所有 src 和 R1 涉及的测试支撑文件均 reviewed。"
+  ]
+}

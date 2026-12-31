@@ -654,6 +654,12 @@ def _run_migrations(app, engine):
         # queued when the processing ends. No backfill: none is pending.
         add_column('recording', 'follow_up_summary_user_id', 'INTEGER')
 
+        # Scheduled OSS auto summary: automatic catch-up summary attempts and
+        # the time the automatic speaker naming handled the recording. No
+        # backfill: existing recordings start at 0 attempts and NULL.
+        add_column('recording', 'auto_summary_attempts', 'INTEGER DEFAULT 0')
+        add_column('recording', 'auto_speaker_named_at', 'DATETIME')
+
         # Transcription templates now bundle hotwords alongside the prompt (#309)
         add_column('initial_prompt_template', 'hotwords', 'TEXT')
 

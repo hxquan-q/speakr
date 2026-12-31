@@ -5,10 +5,33 @@ Provides LLM-based speaker identification from transcript context,
 used by both the web UI (recordings.py) and REST API (api_v1.py).
 """
 
+import contextvars
+import json
 import os
 import re
-import json
+from contextlib import contextmanager
+
 from flask import current_app
+
+# Set by quiet_speaker_logs() while the scheduled auto naming runs: the DEBUG
+# lines that carry transcript text or names then give lengths and counts only.
+_QUIET = contextvars.ContextVar('speaker_identification_quiet', default=False)
+
+
+@contextmanager
+def quiet_speaker_logs():
+    """Keep transcript text and names out of this module's DEBUG log."""
+    token = _QUIET.set(True)
+    try:
+        yield
+    finally:
+        _QUIET.reset(token)
+
+
+def _debug(log, message, quiet):
+    """A DEBUG detail; ``quiet`` (lengths/counts only) while quiet is set."""
+    log.debug(quiet if _QUIET.get() else message)
+
 
 # System message for the contextual path, used when prefix caching is off.
 CONTEXTUAL_SPEAKER_SYSTEM_MESSAGE = (
@@ -72,7 +95,9 @@ def identify_speakers_from_transcript(transcription_data, user_id, candidate_nam
     speaker_labels = list(speaker_to_label.values())
 
     current_app.logger.info(f"[Auto-Identify] Formatted transcript: {len(formatted_transcription)} characters")
-    current_app.logger.debug(f"[Auto-Identify] Formatted transcript (first 500 chars): {formatted_transcription[:500]}")
+    _debug(current_app.logger,
+           f"[Auto-Identify] Formatted transcript (first 500 chars): {formatted_transcription[:500]}",
+           f"[Auto-Identify] Formatted transcript: {len(formatted_transcription)} characters ({len(speaker_labels)} labels)")
     current_app.logger.info(f"[Auto-Identify] Speaker labels: {speaker_labels}")
 
     # Apply configurable transcript length limit
@@ -203,7 +228,9 @@ JSON Response:
             response_content = completion.choices[0].message.content
             current_app.logger.info(
                 f"[Auto-Identify] LLM Raw Response (schema mode): {len(response_content or '')} characters")
-            current_app.logger.debug(f"[Auto-Identify] LLM Raw Response (schema mode): {response_content}")
+            current_app.logger.debug(
+                f"[Auto-Identify] LLM Raw Response (schema mode) [quiet]."
+                if _QUIET.get() else f"[Auto-Identify] LLM Raw Response (schema mode): {response_content}")
         except Exception as schema_err:
             from src.utils.error_text import log_failure
             log_failure(current_app.logger, 'warning',
@@ -223,15 +250,18 @@ JSON Response:
         )
         response_content = completion.choices[0].message.content
         current_app.logger.info(f"[Auto-Identify] LLM Raw Response: {len(response_content or '')} characters")
-        current_app.logger.debug(f"[Auto-Identify] LLM Raw Response: {response_content}")
+        _debug(current_app.logger, f"[Auto-Identify] LLM Raw Response: {response_content}",
+               f"[Auto-Identify] LLM Raw Response: {len(response_content or '')} characters")
 
     identified_map = safe_json_loads(response_content, {})
     current_app.logger.info(f"[Auto-Identify] Parsed identified_map: {len(identified_map or {})} entries")
-    current_app.logger.debug(f"[Auto-Identify] Parsed identified_map: {identified_map}")
+    _debug(current_app.logger, f"[Auto-Identify] Parsed identified_map: {identified_map}",
+           f"[Auto-Identify] Parsed identified_map: {len(identified_map or {})} entries")
 
     # --- Sanitize identified_map ---
     identified_map = _sanitize_identified_map(identified_map, speaker_labels, candidate_names=candidates)
-    current_app.logger.debug(f"[Auto-Identify] Sanitized identified_map: {identified_map}")
+    _debug(current_app.logger, f"[Auto-Identify] Sanitized identified_map: {identified_map}",
+           f"[Auto-Identify] Sanitized identified_map: {len(identified_map or {})} entries")
 
     # Map back to original speaker labels
     final_speaker_map = {}
@@ -242,7 +272,9 @@ JSON Response:
     current_app.logger.info(
         f"[Auto-Identify] Final speaker_map: {sum(1 for v in final_speaker_map.values() if v)} of "
         f"{len(final_speaker_map)} speakers named")
-    current_app.logger.debug(f"[Auto-Identify] Final speaker_map: {final_speaker_map}")
+    current_app.logger.debug(
+        f"[Auto-Identify] Final speaker_map: {len(final_speaker_map)} entries"
+        if _QUIET.get() else f"[Auto-Identify] Final speaker_map: {final_speaker_map}")
     return final_speaker_map
 
 
@@ -278,7 +310,12 @@ def _sanitize_identified_map(identified_map, speaker_labels, candidate_names=Non
         # Skip entries whose key isn't a valid SPEAKER_XX label
         if not speaker_label_re.match(str(speaker_label)):
             continue
-        if not identified_name or not isinstance(identified_name, str):
+        if not isinstance(identified_name, str):
+            # A non-string value (None, a number, a list) is not an answer:
+            # only an explicit "" asks for a placeholder / a blank speaker, and
+            # auto_speaker_naming treats a missing key as "keep SPEAKER_xx".
+            continue
+        if not identified_name:
             sanitized[speaker_label] = ""
             continue
 

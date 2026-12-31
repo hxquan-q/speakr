@@ -180,6 +180,11 @@ class Recording(db.Model):
     # (reprocessing.follow_up_summary_after_edit). NULL: none is pending.
     follow_up_summary_user_id = db.Column(db.Integer, nullable=True)
 
+    # Scheduled OSS auto summary: automatic catch-up summary attempts (at most
+    # MAX_SUMMARY_ATTEMPTS, manual summaries do not count) and when the
+    # automatic speaker naming handled this recording (NULL: not yet).
+    auto_summary_attempts = db.Column(db.Integer, default=0)
+    auto_speaker_named_at = db.Column(db.DateTime, nullable=True)
     # Rendered auto-export filename WITHOUT the .md extension (#348). Set on
     # first export and authoritative from then on: re-exports overwrite this
     # file and deletion renames it. Null = legacy "recording_{id}" naming, so

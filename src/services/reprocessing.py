@@ -311,34 +311,40 @@ def queue_summary_reprocess(recording, user, custom_prompt=None, prompt_mode='re
     prompt_used = summary_prompt_used(recording, user, custom_prompt, prompt_mode)
     custom_prompt, append = summary_prompt_params(custom_prompt, prompt_mode, additional_instructions)
     custom_prompt, append = caller_summary_prompt(recording, user, custom_prompt, append)
-    if prompt_variables is not None:
+    values = None
+    new_variables = prompt_variables is not None
+    if new_variables:
         values = sanitize_variable_values(prompt_variables)
         if not is_owner(recording, user):
             # The owner's values are not shown to an editor (Recording._for_viewer),
             # so those the editor leaves out stay
             values = {**(recording.prompt_variables or {}), **(values or {})} or None
-        recording.prompt_variables = values
 
     from src.services.job_cancel import snapshot_for_reprocess
-    restore_state = snapshot_for_reprocess(recording, 'summary')
-
-    recording.summary = None
-    recording.clear_summary_prompt_used()
-    clear_deferred_follow_up_summary(recording)
-    Event.query.filter_by(recording_id=recording.id).delete()
-    from src.services import audit
-    audit.record_in_tx('recording.reprocessed', recording=recording, details={'kind': 'summary'})
-    db.session.commit()
-
+    from src.services import audit, summary_job_slot
     params = {
-        'custom_prompt': custom_prompt,
-        'custom_prompt_append': append,
-        'user_id': user.id,
+        'custom_prompt': custom_prompt, 'custom_prompt_append': append, 'user_id': user.id,
         # What to store as the prompt of the new summary (summary_prompt_used).
         'prompt_used': prompt_used,
     }
-    return job_queue.enqueue(user_id=user.id, recording_id=recording.id, job_type=job_type, params=params,
-                             restore_state=restore_state)
+    # The check, the clearing and the enqueue share one write transaction:
+    # a summary job queued meanwhile makes this one refuse before any clearing.
+    # The snapshot is taken inside the lock, so it holds exactly what is cleared.
+    try:
+        with summary_job_slot.summary_write_transaction(recording.id):
+            fresh = db.session.get(type(recording), recording.id)
+            restore_state = snapshot_for_reprocess(fresh, 'summary')
+            if new_variables:
+                fresh.prompt_variables = values
+            fresh.summary = None
+            fresh.clear_summary_prompt_used()
+            clear_deferred_follow_up_summary(fresh)
+            Event.query.filter_by(recording_id=fresh.id).delete()
+            audit.record_in_tx('recording.reprocessed', recording=fresh, details={'kind': 'summary'})
+            return job_queue.enqueue(user_id=user.id, recording_id=fresh.id, job_type=job_type,
+                                     params=params, restore_state=restore_state)
+    except summary_job_slot.SummarySlotBusy:
+        raise ReprocessError('recording_already_processing') from None
 
 
 def queue_follow_up_summary(recording, user):
@@ -386,6 +392,13 @@ def clear_deferred_follow_up_summary(recording):
         recording.follow_up_summary_user_id = None
 
 
+def _active_summary_job(recording_id):
+    """L6: while a summary job is still running, the deferred summary waits
+    for its terminal dispatch (job_queue._run_claimed_job)."""
+    from src.services import summary_job_slot
+    return summary_job_slot.summary_active_job_id(recording_id) is not None
+
+
 def run_deferred_follow_up_summary(recording_id):
     """Queue the follow-up summary an edit deferred, once the processing has ended.
 
@@ -400,7 +413,7 @@ def run_deferred_follow_up_summary(recording_id):
     recording = db.session.get(Recording, recording_id)
     if recording is None or recording.follow_up_summary_user_id is None:
         return None
-    if is_processing(recording):
+    if is_processing(recording) or _active_summary_job(recording_id):
         return None
     user = db.session.get(User, recording.follow_up_summary_user_id)
     recording.follow_up_summary_user_id = None
@@ -408,6 +421,50 @@ def run_deferred_follow_up_summary(recording_id):
     if user is None or not can(user, recording, REPROCESS):
         return None
     return queue_follow_up_summary(recording, user)
+
+
+def queue_catch_up_summary(recording, user):
+    """Queue the scheduled catch-up summary of a recording that has none.
+
+    Returns the new job id, or None when an active summary job already
+    existed or the recording no longer needs a summary (the attempt count is
+    then taken back). The count increases in its own commit first, then the
+    job is queued: another candidate's rollback cannot lose it, and an enqueue
+    that raises takes this request's increment back (nothing was stored, the
+    budget is not spent; earlier candidates keep theirs). A recording that is
+    processing or waiting is refused before the count moves
+    (recording_already_processing).
+    """
+    from src.services import summary_job_slot
+    from src.services.job_queue import job_queue
+    if is_processing(recording):
+        raise ReprocessError('recording_already_processing')
+    recording_id = recording.id
+    old_attempts = recording.auto_summary_attempts or 0
+    recording.auto_summary_attempts = old_attempts + 1
+    db.session.commit()
+    summary_job_slot.begin()
+    try:
+        job_id = job_queue.enqueue(user_id=user.id, recording_id=recording_id, job_type='summarize',
+                                   params={'after_transcription': True, 'catch_up': True})
+    except Exception:
+        db.session.rollback()
+        _restore_catch_up_attempts(recording_id, old_attempts)
+        raise
+    created = summary_job_slot.created_job_id()
+    if job_id is not None and created == job_id:
+        return job_id
+    _restore_catch_up_attempts(recording_id, old_attempts)
+    return None
+
+
+def _restore_catch_up_attempts(recording_id, old_attempts):
+    """Take back this request's increment: only the recording's own count."""
+    from src.models import Recording
+    fresh = db.session.get(Recording, recording_id, populate_existing=True)
+    if fresh is not None:
+        fresh.auto_summary_attempts = old_attempts
+        db.session.commit()
 
 
 def queue_translation(recording, user, target_language=None):
