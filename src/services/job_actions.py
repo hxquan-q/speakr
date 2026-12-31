@@ -207,13 +207,17 @@ def retry(job_id, user, *, admin=False):
         return _refuse(job, user, admin, 'admin.job.retried', 'access_denied', 403, {'action': RETRY})
 
     # Only one job of a type may be queued or running per recording
-    # (ux_processing_job_active_type), so a newer one blocks the retry.
+    # (ux_processing_job_active_type); the summary group shares one slot
+    # across both of its types, so a newer one blocks the retry.
+    from src.services import summary_job_slot
+    active_types = summary_job_slot.retry_active_types(job)
     active = ProcessingJob.query.filter(
         ProcessingJob.recording_id == job.recording_id,
-        ProcessingJob.job_type == job.job_type,
+        ProcessingJob.job_type.in_(active_types),
         ProcessingJob.status.in_(ACTIVE_JOB_STATES),
     ).first()
     if active:
+        db.session.rollback()
         return _refuse(job, user, admin, 'admin.job.retried', 'recording_already_processing', 409, {'action': RETRY})
 
     job.status = 'queued'

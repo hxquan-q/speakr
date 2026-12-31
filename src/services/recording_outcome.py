@@ -51,14 +51,17 @@ def mark_failed(recording, error):
     return recording.error_message
 
 
-def mark_completed(recording, completed_at=None, keep_error=False):
+def mark_completed(recording, completed_at=None, keep_error=False, keep_completed_at=False):
     """Set the recording COMPLETED, finished at ``completed_at`` (default now, UTC).
 
     The error message of an earlier failure is cleared unless keep_error is
     set, which only the summary that failed after the transcript (#583) does.
+    keep_completed_at=True leaves the recording's own completed_at exactly as
+    it was, NULL included (the scheduled catch-up of an old recording, AC-4).
     """
     recording.status = 'COMPLETED'
-    recording.completed_at = completed_at or datetime.utcnow()
+    if not keep_completed_at:
+        recording.completed_at = completed_at or datetime.utcnow()
     if not keep_error:
         recording.error_message = None
 

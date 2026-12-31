@@ -62,6 +62,7 @@ _wakeable_sleep = _WakeableSleep()
 
 from src.services.error_classification import is_permanent_error, SummaryStepFailed
 from src.utils.error_text import describe_error, log_failure, user_error_text
+from src.services import summary_job_slot
 
 # Configuration
 TRANSCRIPTION_WORKERS = int(os.environ.get('JOB_QUEUE_WORKERS', '2'))
@@ -163,6 +164,11 @@ SUMMARY_QUEUED = _SummaryQueued()
 def is_auto_summary(job_type, params):
     """Whether a job is the summary that follows a transcript (D#663)."""
     return job_type == 'summarize' and isinstance(params, dict) and bool(params.get('after_transcription'))
+
+
+def is_catch_up(params):
+    """The scheduled catch-up of a missing summary (AC-4): no queue retries, no notices, export/Inquire only."""
+    return isinstance(params, dict) and bool(params.get('catch_up'))
 
 
 # Jobs that run beside a recording's processing: they leave recording.status
@@ -728,10 +734,11 @@ class FairJobQueue:
         from src.services import job_control
 
         from src.utils.log_filters import recording_scope
+        from src.services.summary_log_quiet import job_quiet
 
         control = job_control.JobControl(job.id, created_at=job.created_at)
         # Every file label of the job ends with the id of its recording (#620).
-        with job_control.running(control), recording_scope(job.recording_id):
+        with job_control.running(control), recording_scope(job.recording_id), job_quiet(job):
             self._run_claimed_job(job, control)
 
     def _run_claimed_job(self, job, control):
@@ -823,7 +830,7 @@ class FairJobQueue:
                 # subscribers map these to user-visible lifecycle events.
                 # Best-effort: if the webhook subsystem throws, the job is
                 # still marked completed. Background jobs (translation,
-                # Inquire chunks) send no webhooks or emails.
+                # Inquire chunks) send no webhooks or emails (nor a catch-up, AC-4).
                 terminal_error = None
                 if not is_background(job_type):
                     try:
@@ -845,9 +852,11 @@ class FairJobQueue:
                         self._settle_handed_off(recording_id)
                     except Exception as e:
                         logger.warning(f"Check of the summary job after job {job_id} failed: {describe_error(e)}")
-                elif not is_background(job_type):
+                elif not is_background(job_type) and not is_catch_up(params):
                     self._emit_completion_notices(
                         'transcribe' if is_auto_summary(job_type, params) else job_type, recording_id, job_id)
+                # L6/M21: after the terminal commit and notices, queue a summary an edit deferred meanwhile.
+                summary_job_slot.dispatch_deferred_follow_up(job_type, recording_id)
 
             except job_control.JobCanceled:
                 # The owner canceled the job and its code stopped at a safe
@@ -935,6 +944,7 @@ class FairJobQueue:
                 # finds no row to update (#681).
                 notify_failure = False
                 auto_summary = is_auto_summary(job_type, params if isinstance(locals().get('params'), dict) else {})
+                catch_up = is_catch_up(locals().get('params') if isinstance(locals().get('params'), dict) else {})
                 try:
                     job = own_job()
                     if job:
@@ -942,7 +952,8 @@ class FairJobQueue:
                         job.retry_count += 1
 
                         # Only retry if: not a permanent error AND under retry limit
-                        if not is_permanent_error and job.retry_count < MAX_RETRIES:
+                        # (a catch-up never retries in the queue, AC-4).
+                        if not is_permanent_error and job.retry_count < MAX_RETRIES and not catch_up:
                             # Re-queue for retry
                             job.status = 'queued'
                             job.started_at = None
@@ -970,17 +981,18 @@ class FairJobQueue:
                             # Always keep recordings with FAILED status so users can see the error
                             # and reprocess later (e.g., when ASR server recovers)
                             if recording and not is_background(job_type):
-                                # A failed run drops the summary an edit deferred.
-                                from src.services.reprocessing import clear_deferred_follow_up_summary
-                                clear_deferred_follow_up_summary(recording)
+                                # A failed run drops the summary an edit deferred (summary jobs keep it, L6).
+                                if job_type not in summary_job_slot.SUMMARY_JOB_TYPES:
+                                    from src.services.reprocessing import clear_deferred_follow_up_summary
+                                    clear_deferred_follow_up_summary(recording)
                                 # Keep the recording with FAILED status so user can see the error and fix settings.
                                 # The summary after a transcript leaves it
                                 # COMPLETED with the transcript; finished
                                 # below, after this commit (D#663).
                                 from src.services.recording_outcome import mark_completed, mark_failed
                                 if auto_summary:
-                                    # The summary's error stays visible (#583).
-                                    mark_completed(recording, keep_error=True)
+                                    # The summary's error stays visible (#583); a catch-up keeps its completed_at (M9).
+                                    mark_completed(recording, keep_error=True, keep_completed_at=catch_up)
                                 # Format the error for nice display. A failed summary
                                 # job keeps the transcript and shows the error as the
                                 # summary; it used to overwrite a good transcript (#412).
@@ -992,7 +1004,7 @@ class FairJobQueue:
                                         recording.summary = e.stored_summary
                                         recording.clear_summary_prompt_used()
                                 elif job_type in ('summarize', 'reprocess_summary'):
-                                    recording.summary = format_error_for_storage(error_str)
+                                    recording.summary = f'[Summary generation failed: {error_str}]' if catch_up else format_error_for_storage(error_str)
                                     recording.clear_summary_prompt_used()
                                 else:
                                     recording.transcription = format_error_for_storage(error_str)
@@ -1018,8 +1030,8 @@ class FairJobQueue:
                             # case does not emit because the subscriber will
                             # see the eventual success or permanent failure
                             # that follows the retry loop. Background jobs send
-                            # no webhooks or emails.
-                            notify_failure = not is_background(job_type)
+                            # no webhooks or emails (nor a catch-up, AC-4).
+                            notify_failure = not is_background(job_type) and not catch_up
 
                         db.session.commit()
                 except _ROW_GONE:
@@ -1034,6 +1046,9 @@ class FairJobQueue:
                     if auto_summary:
                         # The transcript is ready and the recording COMPLETED.
                         self._emit_completion_notices('transcribe', recording_id, job_id)
+
+                # L6: after the failure is stored and notices are sent, queue the summary an edit deferred.
+                summary_job_slot.dispatch_deferred_follow_up(job_type, recording_id)
 
 
     def _emit_failure_notices(self, job_type, recording_id, error, job_id):
@@ -1254,6 +1269,7 @@ class FairJobQueue:
         from src.tasks.processing import generate_summary_only_task
         from flask import current_app
 
+        extra = {'catch_up': True} if is_catch_up(params) else {}
         generate_summary_only_task(
             current_app._get_current_object().app_context(),
             recording.id,
@@ -1262,6 +1278,7 @@ class FairJobQueue:
             user_id=params.get('user_id'),
             prompt_used=params.get('prompt_used'),
             after_transcription=is_auto_summary('summarize', params),
+            **extra,
         )
 
     def _run_reprocess_summary(self, job, recording, params, job_type=None):
@@ -1493,7 +1510,7 @@ class FairJobQueue:
         Returns:
             The created job ID
         """
-        with self._app_context():
+        with summary_job_slot.enqueue_scope(self):
             from src.database import db
             from src.models import ProcessingJob, Recording
             from sqlalchemy.exc import IntegrityError
@@ -1504,16 +1521,21 @@ class FairJobQueue:
             # that wait could only end in the 30 s pool timeout.
             db.session.connection()
 
-            with self._enqueue_lock:
-                # Check for existing active job of the SAME TYPE for this recording
-                # Allow different job types to coexist (e.g., transcribe and summarize)
+            with summary_job_slot.enqueue_lock(self._enqueue_lock, params):
+                # Summary jobs share one active slot per recording (AC-4).
+                active_types = summary_job_slot.prepare_enqueue(job_type, recording_id)
+                if not summary_job_slot.catch_up_still_wanted(job_type, recording_id, params):
+                    # L2: the recording got a usable summary meanwhile: no job.
+                    summary_job_slot.reused_job()
+                    return None
                 existing = ProcessingJob.query.filter(
                     ProcessingJob.recording_id == recording_id,
-                    ProcessingJob.job_type == job_type,
+                    ProcessingJob.job_type.in_(active_types),
                     ProcessingJob.status.in_(['queued', 'processing'])
                 ).first()
 
                 if existing:
+                    summary_job_slot.reused_job()
                     logger.warning(f"Job of type {job_type} already exists for recording {recording_id}: {existing.id}")
                     return existing.id
 
@@ -1545,7 +1567,7 @@ class FairJobQueue:
                         recording.status = 'QUEUED'
 
                 try:
-                    db.session.commit()
+                    summary_job_slot.commit_job(job)
                 except IntegrityError:
                     # Another process inserted an active job between our check
                     # and this commit. The partial unique index on
@@ -1555,10 +1577,11 @@ class FairJobQueue:
                     db.session.rollback()
                     existing = ProcessingJob.query.filter(
                         ProcessingJob.recording_id == recording_id,
-                        ProcessingJob.job_type == job_type,
+                        ProcessingJob.job_type.in_(active_types),
                         ProcessingJob.status.in_(['queued', 'processing'])
                     ).first()
                     if existing:
+                        summary_job_slot.reused_job()
                         logger.info(
                             f"Job of type {job_type} was created concurrently for recording "
                             f"{recording_id}: {existing.id}"
@@ -1566,13 +1589,9 @@ class FairJobQueue:
                         return existing.id
                     raise
 
-                # The row is committed; wake this process's idle workers.
-                # Workers in other processes pick it up on their next poll.
-                self.wake_workers()
-
-                # Auto-start workers if not running (no-op unless this process owns the queue)
-                if not self._running:
-                    self.start()
+                # The row is committed; wake this process's idle workers
+                # (after the manual transaction's commit when one is open).
+                summary_job_slot.wake_or_defer(self)
 
                 queue_name = queue_name_for(job_type)
                 logger.info(f"Enqueued {queue_name} job {job.id} (type={job_type}) for user {user_id}, recording {recording_id}")

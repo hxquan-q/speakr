@@ -507,6 +507,26 @@ If the process that owns the background work is recycled or killed, the replacem
 
 **`enable_folders`** (System Settings): Enable the folders organization feature. When `true` in System Settings, users can create folders to organize recordings with per-folder custom prompts and ASR settings. Default: `false`.
 
+### Scheduled OSS import and catch-up summaries
+
+A background task runs every ten minutes by default while `OSS_AUTO_IMPORT_SCHEDULED=true`. It is off by default and starts only in the process that owns the background work. One pass:
+
+1. Imports new audio and video objects from the inbox prefix of the configured S3/OSS storage, the same prefix the manual OSS import reads. The import part also needs `OSS_AUTO_IMPORT_ENABLED=true`, a valid `OSS_AUTO_IMPORT_PREFIX`, an S3 storage backend and an administrator account; without them the pass skips that part and logs the reason once. Per pass it takes the oldest objects first, at most `OSS_AUTO_IMPORT_SCHEDULED_MAX_PER_RUN` (default 5); objects modified more than `OSS_AUTO_IMPORT_SCHEDULED_MAX_AGE_HOURS` (default 24) ago are not imported automatically. An object whose import keeps failing is left for a manual retry after `OSS_AUTO_IMPORT_SCHEDULED_MAX_IMPORT_ATTEMPTS` (default 3) automatic attempts.
+2. Queues a summary for recordings of administrator accounts that have a transcript but no usable summary. At most `OSS_AUTO_IMPORT_SCHEDULED_MAX_SUMMARIES_PER_RUN` (default 5) per pass, and each recording gets at most `OSS_AUTO_IMPORT_SCHEDULED_MAX_SUMMARY_ATTEMPTS` (default 3) automatic attempts before it is left for a manual retry. A disabled admin-wide or per-user auto-summarization setting or an unconfigured text model skips this step.
+3. Names the speakers of new recordings of administrator accounts once, right after the transcript is stored, using the text model and the transcript. A suggested name is used only when it also appears in the transcript, is given to one speaker only, is not a label such as "Speaker 1", and does not match a name a speaker of the recording already has; other speakers get a numbered placeholder ("Speaker 1" and so on in the owner's interface language, "发言人 1" in Chinese), numbered in the order the speaker labels first appear. A speaker missing from the model's answer, or any model call that fails or cannot be read, leaves the transcript labels as they were. Placeholder names are only written into the transcript speaker labels, not into the participants, speaker profiles or voice samples; real names found this way are added to the participants, but no speaker profile is created, no voice sample is trained and no speaker usage is counted. Names can still be changed in the speaker dialog, which then uses the normal speaker-profile path. Because placeholders are no longer `SPEAKER_` labels, recordings named this way no longer appear under the "needs speaker labels" ("需要标注说话人") list filter.
+
+Only recordings created after the switch was first turned on are handled: the time is stored once in System Setting `scheduled_oss_autosummary_since` and recordings from before it are left alone. Sending documents to the delivery platform stays manual.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `OSS_AUTO_IMPORT_SCHEDULED` | `false` | Turns the scheduled task on. A restart is needed after changing it. |
+| `OSS_AUTO_IMPORT_SCHEDULED_INTERVAL_SECONDS` | `600` | Seconds between two passes. `0` or less does not start the task. |
+| `OSS_AUTO_IMPORT_SCHEDULED_MAX_AGE_HOURS` | `24` | Only objects modified within this many hours are imported automatically; `0` or less means no limit. |
+| `OSS_AUTO_IMPORT_SCHEDULED_MAX_PER_RUN` | `5` | Maximum objects imported per pass. |
+| `OSS_AUTO_IMPORT_SCHEDULED_MAX_IMPORT_ATTEMPTS` | `3` | Automatic attempts per object before manual retry is needed. |
+| `OSS_AUTO_IMPORT_SCHEDULED_MAX_SUMMARIES_PER_RUN` | `5` | Maximum recordings given a summary per pass. |
+| `OSS_AUTO_IMPORT_SCHEDULED_MAX_SUMMARY_ATTEMPTS` | `3` | Automatic summary attempts per recording before manual retry is needed. |
+
 ### Security & Session Cookies
 
 **SESSION_COOKIE_SECURE**: When `true`, the session cookie is sent only over HTTPS. Set this to `true` for any production deployment behind TLS (Nginx Proxy Manager, Caddy, Traefik with a real certificate). Default: `false`, so http://localhost and bare-LAN deployments keep working out of the box. If you turn this on and reach the instance over plain HTTP, the browser will silently drop the cookie and you'll be unable to log in.

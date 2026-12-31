@@ -36,6 +36,7 @@ VOICE_EMBEDDING_CHECK_OWNER_LOCK = 'speakr.voice_embedding_check_owner'
 TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK = 'speakr.transcript_unicode_rewrite_owner'
 MEETING_BOT_POLLER_OWNER_LOCK = 'speakr.meeting_bot_poller_owner'
 MEETING_CALENDAR_SYNC_OWNER_LOCK = 'speakr.meeting_calendar_sync_owner'
+SCHEDULED_OSS_AUTOSUMMARY_OWNER_LOCK = 'speakr.scheduled_oss_autosummary_owner'
 
 # Every lock name this module elects on. The test suite asserts that each
 # background starter in run_startup_tasks() goes through one of these.
@@ -49,6 +50,7 @@ SINGLE_INSTANCE_LOCKS = (
     TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK,
     MEETING_BOT_POLLER_OWNER_LOCK,
     MEETING_CALENDAR_SYNC_OWNER_LOCK,
+    SCHEDULED_OSS_AUTOSUMMARY_OWNER_LOCK,
 )
 
 
@@ -455,6 +457,12 @@ def initialize_meeting_calendar_sync(app):
     threading.Thread(target=_loop, daemon=True, name="MeetingCalendarSync").start()
 
 
+def initialize_scheduled_oss_autosummary(app):
+    """Run the scheduled OSS import and catch-up summary pass on a thread."""
+    from src.services import scheduled_oss_autosummary as scheduled
+    scheduled.start(app)
+
+
 def run_startup_tasks(app):
     """Run all startup tasks that need to happen after app creation."""
     from src.models import SystemSetting
@@ -547,6 +555,13 @@ def run_startup_tasks(app):
         start_single_instance(
             app, MEETING_CALENDAR_SYNC_OWNER_LOCK,
             lambda: initialize_meeting_calendar_sync(app), 'meeting calendar sync')
+
+        # Imports new OSS inbox objects, catches up missing summaries and
+        # names speakers of new recordings. The function itself checks the
+        # switch, so the election runs even while it is off.
+        start_single_instance(
+            app, SCHEDULED_OSS_AUTOSUMMARY_OWNER_LOCK,
+            lambda: initialize_scheduled_oss_autosummary(app), 'scheduled OSS auto summary')
 
         # Not elected: this only creates a directory and logs. No thread, no
         # sweep, nothing to duplicate. If it ever grows a background task it

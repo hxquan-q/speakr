@@ -1,0 +1,430 @@
+{
+  "schema_version": 1,
+  "axis": "spec",
+  "feature": "scheduled-oss-autosummary",
+  "reviewed_at": "2026-12-31T05:55:00+08:00",
+  "review_base": "c89d7fc63863ac5cffe988bcb9c5918d773ddd76",
+  "scope_source": "git+fixes+notes",
+  "sources": [
+    "docs/devflow/scheduled-oss-autosummary/00-requirement.md",
+    "docs/devflow/scheduled-oss-autosummary/01-spec.md",
+    "docs/devflow/scheduled-oss-autosummary/02-plan.md",
+    "docs/devflow/scheduled-oss-autosummary/03-tickets.md",
+    "docs/devflow/scheduled-oss-autosummary/04-impl/T01-notes.md",
+    "docs/devflow/scheduled-oss-autosummary/04-impl/T02-notes.md",
+    "docs/devflow/scheduled-oss-autosummary/04-impl/T03-notes.md",
+    "docs/devflow/scheduled-oss-autosummary/04-impl/T04-notes.md",
+    "docs/devflow/scheduled-oss-autosummary/05-tests.md",
+    "docs/devflow/scheduled-oss-autosummary/06-review-fixes.md",
+    "docs/devflow/scheduled-oss-autosummary/06-review-spec.json",
+    "docs/devflow/scheduled-oss-autosummary/06-review-spec-R1.json",
+    "docs/devflow/scheduled-oss-autosummary/06-review-logic-R1.json",
+    "docs/devflow/scheduled-oss-autosummary/DEFERRED.md",
+    "docs/devflow/CONSTRAINTS.md",
+    "docs/admin-guide/system-settings.md",
+    "config/env.example"
+  ],
+  "summary": {
+    "acs_checked": 10,
+    "not_do_checked": 9,
+    "files_in_scope": 64,
+    "files_reviewed": 55,
+    "files_skipped": 9,
+    "findings_total": 0,
+    "findings_by_severity": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "findings_by_type": {},
+    "blocked": false,
+    "notes": "CP3 修复轮 R2 业务轴复审（fixes.md review_base c89d7fc，review_axis=dual；候选 = fixes.md 文件 ∪ 04-impl/*-notes.md ∪ git diff --name-only --no-renames c89d7fc ∪ 未跟踪（排除 .venv/、delivery-platform-sync/*、summary-prompt-redesign/01-spec.md），去重 64 项：55 reviewed / 9 skipped）。R1 业务轴 3 条 finding 全部关闭：① high L3 早退卡 SUMMARIZING——processing.py:812-816 早退分支改为 mark_completed(keep_completed_at=True, keep_error=True) → _check_recording_before_commit(recording_id, loaded_created_at) → commit → return，不调 finish_processing、不导出/Inquire/事件/分享/通知；③ 用例收紧为 status=='COMPLETED'（含 NULL completed_at、summary/error/prompt 不变、export/inquire/events/shares/notices/llm 全 0）+ 删/复用身份校验 2 条，③ cp3_verify 实证 PASS；② high 06-review-fixes.md:9 本机路径——已改为 <temp>/ocr-ssa-logic-native.json，全 feature 文档严格正则复扫 0 真实盘符/家目录路径（剩余命中仅 06-review-logic*.json suggestion_code 换行与 05-tests 既有红线扫描 grep 正则命令本身，非路径）；③ low 票面同步——01-spec AC-4 已写「摘要 job（实现按 summarize + reprocess_summary 两类共享活跃槽，R2 回写）」；03-tickets.md:13 ① 已改写为「在入队同一把锁/同一写序列化内」+ nullcontext/行写锁补注，④ 已注明「已由 R2 队裁改判：抛错撤回本次 +1」，:17 验收条件 C 已注明「已由 R2 队裁改判：抛错撤回本次 +1，前一条已成功计数不丢」；旧句与改判句并存但均带括注指向新口径，代码/测试已按 L4/K6 新口径落地，无业务歧义（残留文字清理记 open_questions）。R2 新改动复核：L6 失败终态保留运行期 deferred 并在终态 commit + _finish_auto_summary + 通知之后派发一次（job_queue.py:985-987/1050-1051），与 AC-4「失败时完全不跑收尾、录音保持 COMPLETED」一致（调度 catch_up 失败仍 notify_failure=False → 不调 _finish_auto_summary/不发通知）；后继 summarize 为非 catch_up 的普通 follow-up（follow_up_summary_params 无 after_transcription），入队置 SUMMARIZING 是既有 follow-up 语义；取消路径按既有 contract 清 deferred（test_reprocess_follow_ups::test_a_cancel_drops_the_deferred_summary）保留。M9 catch_up 失败出口 keep_completed_at=True（NULL 保持 NULL）、M15 owner_id 提前取（identify 入口 entry_tx=False）、NEST quiet_s3_logs 2（if/for/while/try 计 2，基线 4 降）、_run_claimed_job 8=基线 c89d7fc 同法 8、L7b quiet 作用域内 src.utils.ffprobe/ffmpeg_utils/audio_conversion/audio_chunking/src.app DEBUG withheld、手动保持——均按业务语义复核无偏差。行数/红线复核：job_queue 净 19（≤20）、processing 净 34（≤35）、reprocessing 486、job_actions 486、job_cancel 407、speaker_identification 469、recording_filters 133、recording_outcome 73、error_text 336、json_parser 269、oss_import 419、oss_import_ledger 264、startup +15、init_db +6、recording +5，新模块 auto_speaker_naming 323、s3_log_quiet 121、scheduled_oss_autosummary 426、summary_job_slot 205、summary_log_quiet 77；测试文件均 ≤500（test_scheduled_oss_autosummary 500 整、test_overall_regression 496）；git diff c89d7fc -- src/ config/ docs/admin-guide/ 新增行与 5 新模块全文 grep 无真实地址/密钥/桶名/本机路径；无超限、无未登记文件改动（本次 4 改文件均在 fixes.md R2 文件列内，scheduled_oss_autosummary 等延续 R1 登记）。数据形态：软删不适用；重跑幂等（since 只写一次、attempts 上限、imported 不重导、只处理一次）；共享记录（摘要槽跨类型互斥、取消清 deferred 既有契约）；排除 vs 只算（needs_summary_condition/summary_missing 口径一致）——无新偏差。未覆盖/未实证（不作通过）：未重跑 ③ 的 1436 passed 回归（接受 05-tests cp3_verify 节记录）；真实 PG 行锁、真实 OSS/LLM/ASR 未实测；正式环境开关未开（需用户同意）；06-review-logic*.json suggestion_code 为逻辑轴产物，非本轴审查内容。"
+  },
+  "file_verdicts": [
+    {
+      "path": "config/env.example",
+      "status": "reviewed",
+      "reason": "7 个新 env 注释块默认值与 load_config 一致；无真实地址/密钥；R2 未改"
+    },
+    {
+      "path": "docs/admin-guide/system-settings.md",
+      "status": "reviewed",
+      "reason": "S1 已删失效 storage.md 链接；新节开关/间隔/上限/换时/占位名/不建档/筛选影响/基准与实现一致（AC-8）；R2 未改"
+    },
+    {
+      "path": "docs/devflow/QUEUE.md",
+      "status": "reviewed",
+      "reason": "队长维护队列索引行，无敏感内容"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/00-requirement.md",
+      "status": "reviewed",
+      "reason": "需求正本与 01-spec 一致；已脱敏"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/STATE.md",
+      "status": "reviewed",
+      "reason": "进程记录（只读）；R2 派单/收口与 dispatch=reviewer 一致"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/01-spec.md",
+      "status": "skipped",
+      "reason": "非本 feature 脏文件（排除区），不计入范围"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/00-requirement.md",
+      "status": "skipped",
+      "reason": "非本 feature 脏文件（CRLF 差异，排除区）"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic.json",
+      "status": "skipped",
+      "reason": "非本 feature 脏文件（CRLF 差异，排除区）"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic-R1.json",
+      "status": "skipped",
+      "reason": "非本 feature 脏文件（CRLF 差异，排除区）"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec.json",
+      "status": "skipped",
+      "reason": "非本 feature 脏文件（CRLF 差异，排除区）"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json",
+      "status": "skipped",
+      "reason": "非本 feature 脏文件（CRLF 差异，排除区）"
+    },
+    {
+      "path": ".venv/",
+      "status": "skipped",
+      "reason": "虚拟环境依赖树，排除"
+    },
+    {
+      "path": "src/config/startup.py",
+      "status": "reviewed",
+      "reason": "+15（≤20）：锁入 SINGLE_INSTANCE_LOCKS、委托 start；R2 未改"
+    },
+    {
+      "path": "src/init_db.py",
+      "status": "reviewed",
+      "reason": "+6：两列迁移（auto_summary_attempts/auto_speaker_named_at）；R2 未改"
+    },
+    {
+      "path": "src/models/recording.py",
+      "status": "reviewed",
+      "reason": "+5：两列；R2 未改"
+    },
+    {
+      "path": "src/services/job_actions.py",
+      "status": "reviewed",
+      "reason": "L5：retry 摘要组 retry_active_types（行写锁+跨类型）；非摘要组不变；R2 未改"
+    },
+    {
+      "path": "src/services/job_cancel.py",
+      "status": "reviewed",
+      "reason": "M10：catch_up 特判在 snapshot 后、_has_transcript 前 → restore COMPLETED/kept、不跑 finish_processing；取消路径 clear_deferred 为既有契约（R2-L6 保留）；R2 未改"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "status": "reviewed",
+      "reason": "R2-M9：失败终态 mark_completed(keep_error=True, keep_completed_at=catch_up)（:995，NULL 保持）；R2-L6：摘要组失败不清 deferred、终态 commit+_finish_auto_summary+通知之后 dispatch_deferred_follow_up（:985-987/:1050-1051），成功终态派发在通知后（:859）；净 19（≤20）"
+    },
+    {
+      "path": "src/services/oss_import.py",
+      "status": "reviewed",
+      "reason": "+12/-8：max_attempts 透传（手动不传）；R2 未改；419 行"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "M16：接管条件加 updated_at 过期；R2 未改；264 行"
+    },
+    {
+      "path": "src/services/recording_filters.py",
+      "status": "reviewed",
+      "reason": "summary_missing（有效转写+摘要空/占位前缀，不看 status）与 needs_summary（idle）与 SQL needs_summary_condition 口径一致；R2 未改；133 行"
+    },
+    {
+      "path": "src/services/recording_outcome.py",
+      "status": "reviewed",
+      "reason": "mark_completed keep_completed_at（NULL 保持）默认 False；R2 未改；73 行"
+    },
+    {
+      "path": "src/services/reprocessing.py",
+      "status": "reviewed",
+      "reason": "queue_catch_up_summary 抛错撤回本次 +1、返回既有/不需摘要不 +1；run_deferred_follow_up_summary 守卫 _active_summary_job；R2 未改；486 行"
+    },
+    {
+      "path": "src/services/speaker_identification.py",
+      "status": "reviewed",
+      "reason": "M13 非 str 省略键、quiet_speaker_logs 仅本模块 DEBUG；R2 未改；469 行"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "status": "reviewed",
+      "reason": "R2-L3：早退分支 mark_completed(keep_completed_at=True, keep_error=True) → _check_recording_before_commit → commit → return（:812-816），无 finish_processing/导出/Inquire/事件/分享/通知；净 34（≤35）"
+    },
+    {
+      "path": "src/utils/error_text.py",
+      "status": "reviewed",
+      "reason": "M20：log_failure quiet 下省 provider 自由文本 code；非 quiet 原样；R2 未改；336 行"
+    },
+    {
+      "path": "src/utils/json_parser.py",
+      "status": "reviewed",
+      "reason": "M7：quiet 时只记长度；R2 未改；269 行"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/01-spec.md",
+      "status": "reviewed",
+      "reason": "R2-SYNC：AC-4 已写「摘要 job（实现按 summarize + reprocess_summary 两类共享一个活跃槽，R2 回写）」；其余 AC 与实现一致"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/02-plan.md",
+      "status": "reviewed",
+      "reason": "技术方案；与实现一致（K6/L4 细节由 03-tickets 与 fixes.md 承载）"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/03-tickets.md",
+      "status": "reviewed",
+      "reason": "R2-SYNC：T04 C ① 改为「入队同一把锁/同一写序列化内」+ nullcontext/行写锁补注；④ 标注「已由 R2 队裁改判：抛错撤回本次 +1」；:17 验收条件 C 标注「已由 R2 队裁改判」；旧句与改判句并存但均带括注指向新口径（见 open_questions）"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T01-notes.md",
+      "status": "reviewed",
+      "reason": "T01 理解痕迹；与实现一致"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T02-notes.md",
+      "status": "reviewed",
+      "reason": "T02 理解痕迹；与实现一致"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T03-notes.md",
+      "status": "reviewed",
+      "reason": "T03 理解痕迹；与实现一致"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T04-notes.md",
+      "status": "reviewed",
+      "reason": "CP3 R2 修复节：4 文件逐项（L3/M9/L6/M15/NEST/L7b）、行数、验证输出与 open questions；L7b 手动样本路径已用 <本机临时路径> 占位；与代码对照一致"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/05-tests.md",
+      "status": "reviewed",
+      "reason": "cp3_test_double_fix 与 cp3_verify 两节：R2-L3 断言收紧/删复用、M9 null/original、L6 两类失败+defer、M15 entry_tx False、L7b leeds=[] 手动保持；本机工作树路径已脱敏为「隔离基线 worktree（b14e110）」；仅余 grep 正则含敏感字样"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-fixes.md",
+      "status": "reviewed",
+      "reason": "R2 圈定正本：review_base c89d7fc、review_axis dual；排除区行已改 <temp>/ocr-ssa-logic-native.json（无本机路径）；R2 修复行 8 项登记齐"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-logic.json",
+      "status": "skipped",
+      "reason": "逻辑轴初审产物；仅用于 L/M 编号映射，非业务轴复审内容（suggestion_code 含 if... 换行非路径）"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-logic-R1.json",
+      "status": "skipped",
+      "reason": "逻辑轴 R1 产物；仅读 findings/fix_impact 映射 R2 行，非业务轴复审内容"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-spec.json",
+      "status": "reviewed",
+      "reason": "业务轴初审：3 low + 6 open_questions；F1/F2/F3 已逐条核对（见 summary）"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/06-review-spec-R1.json",
+      "status": "reviewed",
+      "reason": "业务轴 R1 产物：3 findings（2 high/1 low）已核对关闭；无本机路径残留"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/DEFERRED.md",
+      "status": "reviewed",
+      "reason": "4 项：自动建档/训声纹、占位名筛选影响、SPR-04（已由 T04 关闭）；与实现一致；K3 已撤回此文件"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/research/similar-projects.md",
+      "status": "reviewed",
+      "reason": "仅 C1 扫描：外链为公开 GitHub 仓库，无凭据/真实环境标识"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "status": "reviewed",
+      "reason": "R2-M15：owner_id/template 在 _end_transaction_before_external_call 前取（:287-300），identify 入口 entry_tx=False；L1 quiet 包裹不变；323 行 ≤500"
+    },
+    {
+      "path": "src/services/s3_log_quiet.py",
+      "status": "reviewed",
+      "reason": "R2-NEST：_restore_mark/_quiet_logger helper，quiet_s3_logs 控制流嵌套 2（原 4，if/for/while/try 计 2）；R2-L7b：_LOCAL_DEBUG 新增 src.utils.ffprobe/ffmpeg_utils/audio_conversion、src.audio_chunking（含 src.app）quiet 内 DEBUG 一律 withheld，手动不变；121 行"
+    },
+    {
+      "path": "src/services/scheduled_oss_autosummary.py",
+      "status": "reviewed",
+      "reason": "M8 ensure_since 异常捕获 warning；M17 _validate_key；M18 imported+already_imported 记 skipped；AC-1/4/7/8 一致；R2 未改；426 行"
+    },
+    {
+      "path": "src/services/summary_job_slot.py",
+      "status": "reviewed",
+      "reason": "锁序 rollback→connection→_enqueue_lock→lock_recording；catch_up nullcontext（K6 队裁）；retry_active_types；dispatch_deferred_follow_up；嵌套含 try/with 4、纯控制流 1-2（见 open_questions）；R2 未改；205 行"
+    },
+    {
+      "path": "src/services/summary_log_quiet.py",
+      "status": "reviewed",
+      "reason": "D1：job_quiet 直接访问 job.job_type/job.params；_DropLlmDetails；R2 未改；77 行"
+    },
+    {
+      "path": "tests/auto_speaker_naming_support.py",
+      "status": "reviewed",
+      "reason": "T1/T2/T4 夹具；122 行；无真实标识"
+    },
+    {
+      "path": "tests/cp3_verify_support.py",
+      "status": "reviewed",
+      "reason": "复验共享夹具 131 行；合成数据；settings 快照恢复"
+    },
+    {
+      "path": "tests/t04_fixes_support.py",
+      "status": "reviewed",
+      "reason": "T3/T5/T6 夹具；121 行"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming.py",
+      "status": "reviewed",
+      "reason": "22 用例：门禁/占位名/失败保留/只一次/身份保护；与 AC-5/6/10 解读一致"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming_flow.py",
+      "status": "reviewed",
+      "reason": "18 用例：边界表/DEBUG 脱敏/去 xfail；与 AC 解读一致"
+    },
+    {
+      "path": "tests/test_catch_up_summary.py",
+      "status": "reviewed",
+      "reason": "9 用例：L4 两条期望=0（抛错撤回本次）、前条仍 1；三出口与收尾断言与 AC-4 一致；390 行"
+    },
+    {
+      "path": "tests/test_cp3_verify_catchup.py",
+      "status": "reviewed",
+      "reason": "R2：L3 两条收紧（status==COMPLETED、completed_at 原值含 NULL、summary/error/prompt 不变、export/inquire/events/shares/notices/llm 全 0）；L2/L4/L5/L6/M16/M17/M18；354 行"
+    },
+    {
+      "path": "tests/test_cp3_verify_logic.py",
+      "status": "reviewed",
+      "reason": "R2-M15：entry_tx is False + before_end True/after_end False；M7–M21 复验；272 行"
+    },
+    {
+      "path": "tests/test_cp3_verify_logs.py",
+      "status": "reviewed",
+      "reason": "R2-L7b：假 S3+DEBUG 无 staging 路径/key/桶、手动保留；L1/L7/M7 复验；359 行"
+    },
+    {
+      "path": "tests/test_cp3_verify_r2.py",
+      "status": "reviewed",
+      "reason": "新增 6 用例：L3 删/复用不写回、M9 失败 NULL/原值、L6 after_transcription/catch_up 失败+defer 恰一条后继、再次 dispatch 不重复；243 行"
+    },
+    {
+      "path": "tests/test_overall_regression.py",
+      "status": "reviewed",
+      "reason": "主演示路径、T04 槽位交叉、全程 DEBUG 脱敏、数据形态；496 行"
+    },
+    {
+      "path": "tests/test_overall_regression_config.py",
+      "status": "reviewed",
+      "reason": "env 默认/解析、开关关、基准只写一次；138 行"
+    },
+    {
+      "path": "tests/test_scheduled_oss_autosummary.py",
+      "status": "reviewed",
+      "reason": "500 行 15 用例：过滤/最旧优先/上限/重试上限/补摘要口径与排序；与 AC-1/2/4 解读一致"
+    },
+    {
+      "path": "tests/test_t04_fixes.py",
+      "status": "reviewed",
+      "reason": "T7/T8 夹具改失败占位摘要；c7 改为 DB 重读 second=0/first=1；443 行"
+    },
+    {
+      "path": "tests/test_t04_fixes_log.py",
+      "status": "reviewed",
+      "reason": "7 用例：定时摘要 DEBUG 脱敏、provider 错误、空回复 refusal、队列外层日志；与 AC-9 一致"
+    },
+    {
+      "path": "tests/test_t04_reverify.py",
+      "status": "reviewed",
+      "reason": "SPR-16 交接窗口、SPR-15 D564、catch_up 并发；与队裁 K6 一致；239 行"
+    },
+    {
+      "path": "tests/test_t04_spr.py",
+      "status": "reviewed",
+      "reason": "SPR-11 锁序/wake 时机、SPR-12 prompt_variables；155 行"
+    }
+  ],
+  "fix_impact": {
+    "status": "ok",
+    "items": [
+      {
+        "path": "src/tasks/processing.py",
+        "symbol": "generate_summary_only_task (catch_up early return, R2-L3)",
+        "checked": "调用方 job_queue.py:1279-1284 _run_summarization（catch_up 传 extra）；早退分支 :812-816 用 mark_completed(keep_completed_at=True, keep_error=True) → _check_recording_before_commit(loaded_created_at) → commit → return；不调 finish_processing/_rewrite_summary_exports，无 LLM/events/shares/notices；_check_recording_before_commit 在 flush 后验行身份（删/复用 rollback 抛 RecordingDeletedDuringJob，队列既有分支丢弃 job，tests/test_cp3_verify_r2.py::test_l3_early_exit_writes_nothing_when_the_recording_is_deleted_or_reused 2 条）；相邻出口（未配置/太短/失败/成功）行为未变（test_catch_up_summary 9 passed、cp3 catchup 18 passed）。与 AC-4「失败时完全不跑收尾…录音保持 COMPLETED」、AC-3「不得状态卡死」一致；K5 瞬态 SUMMARIZING 后终态恢复 COMPLETED。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/job_queue.py",
+        "symbol": "_run_claimed_job (R2-M9 failure terminal, R2-L6 deferred dispatch)",
+        "checked": "M9：:995 mark_completed(recording, keep_error=True, keep_completed_at=catch_up)（catch_up 失败 NULL 保持 NULL/原值保持；非 catch_up 仍写 now，test_summary_job_after_transcript 契约不变）；L6：:985-987 仅非摘要组清 deferred（摘要组失败保留运行期 defer）、:1050-1051 失败终态在 db.commit + _finish_auto_summary（notify_failure and auto_summary）+ _emit_failure_notices + _emit_completion_notices 之后 dispatch_deferred_follow_up(job_type, recording_id)；成功终态 :859 同在终态 commit/notices 之后派发（:826 commit→:847/:852/:856 notices→:859 dispatch）；run_deferred_follow_up_summary 内 is_processing 或 _active_summary_job 守卫防重复；后继 summarize 为 follow_up_summary_params（无 after_transcription/catch_up）→ 普通 follow-up，入队置 SUMMARIZING 属既有 follow-up 语义；调度 catch_up 失败 notify_failure=False（:1034 not catch_up）→ 不当场调 _finish_auto_summary/不发通知，与 AC-4「失败时完全不跑收尾、不重复通知」一致；普通 after_transcription 失败 notify_failure=True 保留既有收尾；取消路径 job_cancel.py:173/400 清 deferred 为既有 contract（test_reprocess_follow_ups::test_a_cancel_drops_the_deferred_summary 通过），L6 未改取消 —— 见 open_questions。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/auto_speaker_naming.py",
+        "symbol": "auto_name_speakers (R2-M15)",
+        "checked": "owner_id = owner.id、template = _placeholder_template(owner) 均在 _end_transaction_before_external_call(recording) 之前（:287-300）；identify_speakers_from_transcript(segments, owner_id) 入口 in_transaction()=False（test_cp3_verify_logic.py::test_m15 entry_tx is False）；写回仍走 _recording_deleted + fresh recording 重读 + _still_own_row 身份校验；无业务语义变化（AC-5/6 门禁、占位名、participants 不变）。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/s3_log_quiet.py",
+        "symbol": "quiet_s3_logs / _quiet_logger / _restore_mark (R2-NEST, R2-L7b)",
+        "checked": "唯一调用方 scheduled_oss_autosummary._run_oss_import_cycle:266-282；_LOCAL_DEBUG 新增 src.utils.ffprobe/src.utils.ffmpeg_utils/src.utils.audio_conversion/src.audio_chunking + src.app：quiet 内这些 logger 的 DEBUG 一律 withheld（含 No creation date found/Running FFmpeg command/Conversion check/File saved to 等 staging 路径与 original filename）；手动 import_keys 与 quiet 外同线程普通 boto3 DEBUG 保持（test_l7b 手动正对照 + test_l7 退出恢复均 PASS）；logger 名与源码 getLogger(__name__) 对应（ffprobe/audio_conversion/audio_chunking 用 __name__，ffmpeg_utils 用 current_app.logger='src.app'）；AC-9 定时导入日志不含对象 key/凭据/真实路径/文件名满足；嵌套 2（≤3）；无全局级别改动。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/reprocessing.py",
+        "symbol": "run_deferred_follow_up_summary / queue_catch_up_summary (L6/M21/L4 相关，R2 未改)",
+        "checked": "调用方 processing.finish_processing:419（普通收尾）与 summary_job_slot.dispatch_deferred_follow_up；_active_summary_job 守卫（:416）在摘要 job 仍活跃时保留 deferred；queue_catch_up_summary 抛错撤回本次 +1（_restore_catch_up_attempts）、返回既有/不需摘要时不 +1；auto_summary_attempts 计数语义与 AC-4「单条最多 3 次」一致。",
+        "verdict": "ok"
+      },
+      {
+        "path": "src/services/summary_job_slot.py",
+        "symbol": "summary_write_transaction / dispatch_deferred_follow_up (R2 未改)",
+        "checked": "summary_write_transaction 调用方 reprocessing.queue_summary_reprocess:334；锁序 rollback→connection→_enqueue_lock→lock_recording→查活跃→yield→commit→放锁→wake；dispatch_deferred_follow_up 调用方 job_queue:859/:1051；catch_up nullcontext 靠行写锁串行（K6 队裁）。",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/scheduled-oss-autosummary/03-tickets.md",
+        "symbol": "T04 C ①/④ 与验收条件 C (R2-SYNC)",
+        "checked": "① 已改为「在入队同一把锁/同一写序列化内把活跃检查扩大到两种 job_type」+ 括注「catch_up 请求由 enqueue_lock 返回 nullcontext 不取进程内 _enqueue_lock，改靠 prepare_enqueue 的 recording 行写锁串行」；④ 已括注「已由 R2 队裁改判：见行末补注；原裁决」并在行末补注 L4 新口径「抛错撤回本次 +1，前一条已成功计数不回滚」；:17 验收条件 C 已括注「已由 R2 队裁改判：抛错撤回本次 +1，前一条已成功计数不丢」；01-spec AC-4 已写「摘要 job（实现按 summarize + reprocess_summary 两类共享一个活跃槽，R2 回写）」。与新口径一致，无业务歧义。",
+        "verdict": "ok"
+      },
+      {
+        "path": "docs/devflow/scheduled-oss-autosummary/06-review-fixes.md",
+        "symbol": "排除区说明 (R2-DOC)",
+        "checked": "第 9 行本机绝对路径/用户名已换 <temp>/ocr-ssa-logic-native.json 占位；全 feature 文档严格正则复扫 0 真实盘符/家目录路径/用户名（05-tests grep 正则命令本身除外）；06-review-spec-R1.json 无命中。",
+        "verdict": "ok"
+      }
+    ]
+  },
+  "findings": [],
+  "open_questions": [
+    "【R2-SYNC 残留文字（低，非阻断）】03-tickets.md:13 ① 正文仍含旧句「在 job_queue.enqueue 的同一把 _enqueue_lock 内」（已改写为「同一把锁/同一写序列化内」并附 nullcontext/行写锁括注），:13 ④ 与 :17 验收条件 C 仍保留旧句原文但均已括注「已由 R2 队裁改判：抛错撤回本次 +1」；05-tests cp3_verify 节记为「部分完成、残留旧措辞交队长收口时删改」。队长已按 STATE 05:10 条回写，是否再删旧句由队长定；不影响代码/测试（L4 3 条期望、c7 DB 重读、K6 批注均已按新口径）。",
+    "【L6 取消语义是否写入规格】R2-L6 只改摘要 job 失败终态保留并派发运行期 defer 的 follow-up；取消路径（job_cancel.settle_recording:173 与 finish_canceled_job:400）仍按既有 contract 清 deferred（test_reprocess_follow_ups::test_a_cancel_drops_the_deferred_summary）。01-spec AC-4 只写「不重复触发收尾副作用」，未写取消后的 deferred 语义；请队长/用户确认是否在规格注明「取消仍清 deferred、失败终态保留并派发」（不改代码）。",
+    "【嵌套口径（沿用 R1）】按 artifact-contract「if/for/while/try」计：quiet_s3_logs 2（R1 为 4，已降，try/finally 全计仍 2）、_run_claimed_job 8（基线 c89d7fc 同法解析 8，未加深；属既有超限文件）、summary_write_transaction 4（含 try/with，纯 if/for/while 1；R2 未动）、generate_summary_only_task 3、auto_name_speakers 3、finish_processing 2。请队长/用户对「含 try/with」口径下 summary_write_transaction 与 _run_claimed_job 的既有超限给统一裁定；本轮未新增超限。",
+    "【占位名编号口径（初审遗留，用户未答）】按 generic label 首次出现顺序 index+1（SPEAKER_00 为真名、SPEAKER_01 空串时后者得「发言人 2」），与 01-spec AC-5「N 按 SPEAKER_xx 首次出现顺序从 1 递增」一致；用户原话「发言人1/发言人2…」是否期望未识别者连续从 1 编号未表态。管理文档按现实现书写。",
+    "【同名换 ETag 新对象说明（初审遗留，用户未答）】OSS 导入按 (bucket,key,etag) 去重，同 key 新 ETag 视为新对象再导入；管理文档是否需要说明，用户未确认。",
+    "【L7b 保守范围】s3_log_quiet 在定时导入作用域内对 src.app/src.utils.ffprobe/src.utils.ffmpeg_utils/src.utils.audio_conversion/src.audio_chunking 的所有 DEBUG 一律 withheld（非仅含路径行），为监工 SPR-28(b) 允许、队长接受的保守方案；手动不变；仅请知悉。",
+    "【T02 notes 遗留】oss_import_max_attempts 仅自动路径内部跳过码，手动 API _MESSAGES 未加文案（手动路径不产生，无用户可见面）；是否需要文案仍待定。",
+    "【本机路径脱敏范围（存量）】docs/devflow/bailian-funasr/06-review-spec.json:14 为存量本机路径（前 feature，非本次引入），C2 口径请用户/队长定是否安排清理。"
+  ]
+}

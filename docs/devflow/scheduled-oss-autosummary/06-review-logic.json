@@ -1,0 +1,576 @@
+{
+  "schema_version": 1,
+  "axis": "logic",
+  "feature": "scheduled-oss-autosummary",
+  "reviewed_at": "2026-12-30T21:40:00+08:00",
+  "mode": "native",
+  "review_base": "c89d7fc63863ac5cffe988bcb9c5918d773ddd76",
+  "scope_source": "git",
+  "llm": {
+    "provider": "公司GPT",
+    "model": "gpt/gpt-6.2-sol"
+  },
+  "summary": {
+    "total_files": 48,
+    "reviewed_files": 42,
+    "skipped_files": 6,
+    "coverage_rate": 0.875,
+    "note": "Initial CP3 logic review. Native ocr ran successfully (ocr v1.15.6, session 5a9b48d5-4515-4309-a3cf-893609a17f83, status=complete, 17 selected / 17 completed / 0 failed, 38 comments, provider 公司GPT / gpt/gpt-6.2-sol, no global config change). ocr's manifest selected/completed the 17 src/test-support files; the other feature files (tests/test_*.py default_path, config/env.example + docs unsupported_ext) were read directly by the reviewer from the working tree/git diff, so all 42 feature candidates are reviewed. Skipped: 5 docs/devflow/delivery-platform-sync/* dirty CRLF files + docs/devflow/summary-prompt-redesign/01-spec.md (unrelated); .venv/ untracked dependency tree excluded (ocr default_path). All 38 ocr comments were re-verified against the code. Merged/dropped: 23/28/30/32 merged into one auto-naming quiet-scope finding; 16 merged into the attempt-increment finding (26); 31 merged into 27; 25 kept separately; 29 dropped (verified against installed openai 3.76.1: SDK debug logs only method/retries/status, no request body; httpx logs URL only; not a confirmed content leak); 35 downgraded to a low-priority note (file_exporter logger is pinned to INFO, so the DEBUG path line is not emitted at default). Also from the dispatch focus list: defense_audit present (1 entry: summary_log_quiet.job_quiet getattr, supported_compatibility/keep). Line counts within exemptions (startup +15, processing net 33, job_queue net 10, recording +5, init_db +6; new modules 160/77/416/287; reprocessing 463, job_cancel 400, oss_import 419, oss_import_ledger 260, speaker_identification 464, error_text 332; tests max 500). Nesting note: summary_job_slot.summary_write_transaction contains try > with > try/finally > if = 4 control blocks if try/finally count as control-flow per global constraint #3 (4-level path: try -> with -> try -> if); the T04 design text counted 2 (excluding try/with); not raised as a separate finding because the constraint is a judgement call on try blocks, flagged here for captain/user ruling. Unverified by this review (left to tests/captain): real PostgreSQL/OSS/LLM; production switch on; ocr-flagged DEBUG SDK logging (botocore verified reachable at DEBUG, recorded as a finding). BLOCKED: no."
+  },
+  "defense_audit": {
+    "status": "present",
+    "entries": [
+      {
+        "path": "src/services/summary_log_quiet.py",
+        "line": 61,
+        "kind": "optional_assertion",
+        "evidence": "job_quiet(job) does getattr(job, 'job_type', None) and getattr(job, 'params', None) then json.loads; the only production caller is job_queue._process_job (job_queue.py:741) with a ProcessingJob whose job_type and params are ordinary non-null columns (src/models/processing_job.py:32,38); every test that builds a job double gives it both attributes (tests/test_t04_fixes.py:92,110; tests/test_t04_fixes_log.py:59). The isinstance(params, dict) at line 67 is boundary validation of json.loads output (a JSON array/scalar is a real malformed-params input).",
+        "category": "supported_compatibility",
+        "severity": "low",
+        "fix_owner": "none",
+        "recommendation": "keep"
+      }
+    ]
+  },
+  "file_verdicts": [
+    {
+      "path": "config/env.example",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/admin-guide/system-settings.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/QUEUE.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/00-requirement.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/STATE.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "src/config/startup.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/init_db.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/models/recording.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/job_cancel.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/oss_import.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/reprocessing.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/speaker_identification.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/utils/error_text.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/01-spec.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/02-plan.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/03-tickets.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T01-notes.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T02-notes.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T03-notes.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/04-impl/T04-notes.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/05-tests.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/DEFERRED.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "docs/devflow/scheduled-oss-autosummary/research/similar-projects.md",
+      "status": "reviewed",
+      "reason": "ocr native unsupported_ext excluded; reviewer read the git diff/current content (red-line C1/C2 and doc sanitization checked)"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/scheduled_oss_autosummary.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/summary_job_slot.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "src/services/summary_log_quiet.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "tests/auto_speaker_naming_support.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "tests/t04_fixes_support.py",
+      "status": "reviewed",
+      "reason": "ocr native completed (selected+completed) and comments checked; reviewer read the diff/current content"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_auto_speaker_naming_flow.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_catch_up_summary.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_overall_regression.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_overall_regression_config.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_scheduled_oss_autosummary.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_t04_fixes.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_t04_fixes_log.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_t04_reverify.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "tests/test_t04_spr.py",
+      "status": "reviewed",
+      "reason": "ocr native default_path excluded; reviewer read the diff/current content (key tests and assertions checked)"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/00-requirement.md",
+      "status": "skipped",
+      "reason": "unrelated dirty file (other feature, CRLF noise); not part of scheduled-oss-autosummary; excluded per dispatch"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic-R1.json",
+      "status": "skipped",
+      "reason": "unrelated dirty file (other feature, CRLF noise); not part of scheduled-oss-autosummary; excluded per dispatch"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-logic.json",
+      "status": "skipped",
+      "reason": "unrelated dirty file (other feature, CRLF noise); not part of scheduled-oss-autosummary; excluded per dispatch"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec-R1.json",
+      "status": "skipped",
+      "reason": "unrelated dirty file (other feature, CRLF noise); not part of scheduled-oss-autosummary; excluded per dispatch"
+    },
+    {
+      "path": "docs/devflow/delivery-platform-sync/06-review-spec.json",
+      "status": "skipped",
+      "reason": "unrelated dirty file (other feature, CRLF noise); not part of scheduled-oss-autosummary; excluded per dispatch"
+    },
+    {
+      "path": "docs/devflow/summary-prompt-redesign/01-spec.md",
+      "status": "skipped",
+      "reason": "unrelated dirty file (other feature; excluded per dispatch)"
+    }
+  ],
+  "findings": [
+    {
+      "path": "src/services/reprocessing.py",
+      "start_line": 417,
+      "end_line": 444,
+      "category": "bug",
+      "severity": "high",
+      "content": "queue_catch_up_summary checks only is_processing(recording) and then enqueues; the scheduler's candidate select and this enqueue are not atomic. If a manual summary finishes after the candidate query but before the catch-up claims the slot, there is no active job left to dedupe against and the catch-up is queued over a recording that now has a usable summary (and can later overwrite it). Neither the locked slot check nor the worker re-reads needs_summary_condition(). The scheduler-side query (scheduled_oss_autosummary.py:341) has the same TOCTOU. Re-check the missing-summary predicate on the current row under the recording row lock (inside summary_job_slot.summary_write_transaction / prepare_enqueue's lock) before creating the job, and re-validate the predicate at execution in generate_summary_only_task for catch_up.",
+      "suggestion_code": "fresh = db.session.get(Recording, recording_id)\nif fresh is None or not still_needs_summary(fresh):\n    return None  # inside the recording-row-locked section of the enqueue"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "start_line": 806,
+      "end_line": 810,
+      "category": "bug",
+      "severity": "high",
+      "content": "generate_summary_only_task(catch_up=True) never revalidates that the recording still needs a summary at execution time. A manual summary can complete after the scheduler selected the recording but before the catch-up worker runs; the catch-up then overwrites the freshly completed manual summary with its own output or a failure marker. Recheck the summary state (needs_summary_condition semantics: idle status and blank/SUMMARY_NEEDS_PREFIXES summary) at the start of the catch_up branch and return without writing when a usable summary now exists.",
+      "suggestion_code": "if catch_up:\n    fresh = db.session.get(Recording, recording_id)\n    if fresh is None or not summary_still_missing(fresh):\n        return"
+    },
+    {
+      "path": "src/services/reprocessing.py",
+      "start_line": 431,
+      "end_line": 437,
+      "category": "bug",
+      "severity": "high",
+      "content": "queue_catch_up_summary commits auto_summary_attempts = old_attempts + 1 in its own commit BEFORE job_queue.enqueue(). If enqueue raises before inserting a job (the tests simulate a database-lock error), the increment survives and up to three such errors exhaust the recording's automatic-summary budget without a single job ever running; the scheduler's except in _run_catch_up_summary_cycle (scheduled_oss_autosummary.py:349-351) cannot roll it back. Commit the attempt increment together with the job insertion in the same per-recording transaction so a failed enqueue leaves the counter unchanged, while earlier candidates' committed counts stay. Note: the captain ruling (03-tickets T04 ④) keeps +1 when enqueue raises; this comment recommends revisiting because repeated errors burn the cap (the T04 test_c7 asserts the existing contract and would need captain approval).",
+      "suggestion_code": "move the `recording.auto_summary_attempts = old_attempts + 1` write into the same transaction as job insertion; on failure/rollback both revert"
+    },
+    {
+      "path": "src/services/summary_job_slot.py",
+      "start_line": 103,
+      "end_line": 108,
+      "category": "bug",
+      "severity": "high",
+      "content": "The shared summary slot is enforced only in job_queue.enqueue(). job_actions.retry() (the Jobs tab / admin retry) still checks only ProcessingJob.job_type == job.job_type (src/services/job_actions.py:211-215) and can re-queue a failed summarize while a reprocess_summary is queued or running (and vice versa). The existing ux_processing_job_active_type unique index also keys on (recording_id, job_type), so both jobs can coexist and write the same recording, violating AC-4's 'same recording has at most one active summary job'. Enforce the cross-type SUMMARY_JOB_TYPES check in job_actions.retry under the same recording row lock, or in the database.",
+      "suggestion_code": "in job_actions.retry: check no ProcessingJob(recording_id=..., job_type.in_(summary_job_slot.SUMMARY_JOB_TYPES), status.in_(('queued','processing'))) under the recording row write lock before setting queued"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "start_line": 1519,
+      "end_line": 1524,
+      "category": "bug",
+      "severity": "high",
+      "content": "The shared summary slot now returns the still-processing reprocess_summary job when finish_processing() dispatches a deferred follow-up. finish_processing (src/tasks/processing.py:416-418) calls run_deferred_follow_up_summary() while the current reprocess_summary job is still 'processing', so queue_follow_up_summary enqueues 'summarize' and the slot returns the current reprocess_summary job id instead of creating the follow-up — the user-requested follow-up summary is silently dropped (a regression from the previous per-type behavior). Dispatch the deferred follow-up only after the current summary job has been marked terminal and released its slot.",
+      "suggestion_code": "record the deferred request in run_deferred_follow_up_summary when the caller is an active summary job, and call run_deferred_follow_up_summary(recording_id) from job_queue._run_claimed_job after job.status='completed' is committed and the slot is free"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "start_line": 271,
+      "end_line": 273,
+      "category": "security",
+      "severity": "high",
+      "content": "The auto-naming path enters only speaker_identification.quiet_speaker_logs(), which silences that module's own DEBUG lines. The shared summary quiet scope is not entered (also not at the processing.py:2861 hook). Consequently, at DEBUG: call_llm_completion's log_failure (src/services/llm.py:440) logs the full provider error text and traceback (which can echo the transcript/names), the schema fallback logs it again (speaker_identification.py:236), and the empty-reply refusal/tool-call diagnostics (llm.py:417-420) are not filtered. Also the hook in processing.py:2861 only wraps quiet_speaker_logs. Enter the shared summary_log_quiet scope around the identify call (and at the hook) so provider diagnostics are held back in the scheduled naming flow, while manual identification keeps its DEBUG.",
+      "suggestion_code": "with summary_log_quiet.quiet_summary_logs(), speaker_identification.quiet_speaker_logs():\n    identified_map = speaker_identification.identify_speakers_from_transcript(segments, owner.id)"
+    },
+    {
+      "path": "src/services/speaker_identification.py",
+      "start_line": 258,
+      "end_line": 259,
+      "category": "security",
+      "severity": "medium",
+      "content": "safe_json_loads logs the first 200 characters of an unparseable model reply at ERROR ('All JSON parsing strategies failed for: ...', src/utils/json_parser.py:257) before this module's quiet check runs. A malformed model response can contain speaker names or verbatim transcript text; this ERROR line is emitted in the scheduled auto-naming flow regardless of LOG_LEVEL=DEBUG. Make parser diagnostics metadata-only in the scheduled naming context.",
+      "suggestion_code": "in json_parser.safe_json_loads when quiet (or pass a quiet flag): logger.error('All JSON parsing strategies failed (%d chars)', len(cleaned_json))"
+    },
+    {
+      "path": "src/config/startup.py",
+      "start_line": 457,
+      "end_line": 463,
+      "category": "bug",
+      "severity": "medium",
+      "content": "scheduled.start(app) calls ensure_since(app) inside app.app_context() before starting the scheduler thread (src/services/scheduled_oss_autosummary.py:401-402). A transient database error there propagates to start_single_instance(), which logs 'failed to start', keeps the process-lifetime election and never starts the thread until the owner restarts; run_cycle's own ensure_since retry never runs. Keep the eager baseline attempt but catch its error so the thread still starts and run_cycle retries the write later.",
+      "suggestion_code": "with app.app_context():\n    try:\n        ensure_since(app)\n    except Exception as exc:\n        app.logger.warning('Scheduled OSS auto summary baseline write deferred: %s', type(exc).__name__)"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "start_line": 393,
+      "end_line": 393,
+      "category": "bug",
+      "severity": "medium",
+      "content": "finish_processing(catch_up=True) calls mark_completed(recording, completed_at=recording.completed_at, ...), but mark_completed does `completed_at or datetime.utcnow()` (src/services/recording_outcome.py:61). completed_at is nullable and the scheduler's needs_summary_condition does not require it, so a NULL original timestamp is replaced with the current time on a successful catch-up instead of being preserved. Cover a recording with NULL completed_at: settle it without assigning completed_at.",
+      "suggestion_code": "if recording.completed_at is not None:\n    mark_completed(recording, completed_at=recording.completed_at, keep_error=keep_error)\nelse:\n    recording.status = 'COMPLETED'\n    if not keep_error: recording.error_message = None"
+    },
+    {
+      "path": "src/services/job_cancel.py",
+      "start_line": 181,
+      "end_line": 195,
+      "category": "bug",
+      "severity": "medium",
+      "content": "The catch-up exception is inside `if _has_transcript(recording):`. The scheduler's needs_summary_condition accepts any non-blank non-error transcription, e.g. '[]', which _has_transcript()/_has_transcript_content() rejects (empty JSON list). Canceling that queued/running catch-up falls through to the no-transcript branch: mark_failed(recording, CANCELED_MESSAGE) and recording.transcription = 'ERROR_JSON:' + cancel card, destroying the stored transcript. Handle catch_up before the transcript-based branches so a cancel restores COMPLETED without changing transcript or completed_at.",
+      "suggestion_code": "if _is_catch_up(job):\n    if recording.status != 'COMPLETED':\n        restore_status(recording, 'COMPLETED')\n    return 'kept'\n(after the snapshot-restore branch and before `if _has_transcript(recording):`)"
+    },
+    {
+      "path": "src/services/reprocessing.py",
+      "start_line": 324,
+      "end_line": 325,
+      "category": "bug",
+      "severity": "medium",
+      "content": "restore_state = snapshot_for_reprocess(recording, 'summary') is read before summary_write_transaction(recording.id) takes the recording row lock. If another summary finishes in the gap between this read and the lock acquisition, the slot check can pass and this request clears the newer summary/events, while restore_state only holds the older snapshot which a cancel would restore. Take the snapshot inside the locked transaction, immediately before clearing.",
+      "suggestion_code": "from src.services.job_cancel import snapshot_for_reprocess  # move inside the with block\nwith summary_job_slot.summary_write_transaction(recording.id):\n    restore_state = snapshot_for_reprocess(recording, 'summary')\n    ..."
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "start_line": 136,
+      "end_line": 137,
+      "category": "bug",
+      "severity": "medium",
+      "content": "The boundary check only treats ASCII/Latin-Extended letters and digits as word characters (_LATIN_WORD_RE), so Cyrillic, Greek, Arabic and other non-Latin letters count as separators: an LLM name 'Анна' passes inside 'АннаМария' (no boundary before the Cyrillic 'М'). Use a Unicode-aware letter/digit check (e.g. str.isalnum() on the neighbour) with the narrow CJK exception so mixed text such as '我叫Tom' still works.",
+      "suggestion_code": "before_ok = index == 0 or not haystack[index - 1].isalnum()\nafter_ok = end == len(haystack) or not haystack[end].isalnum()"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "start_line": 180,
+      "end_line": 181,
+      "category": "bug",
+      "severity": "medium",
+      "content": "_sanitize_identified_map converts non-string values (null, numbers) to '' before this code sees them, and _outcomes treats any present key as an empty-string answer ('needs a placeholder'). A malformed reply such as {\"SPEAKER_00\": null} therefore writes a placeholder instead of preserving SPEAKER_00; AC-6 says a placeholder is only for a key explicitly returned with an empty string. Preserve the distinction between an explicit empty string and an invalid value (check the raw map or carry the invalid marker).",
+      "suggestion_code": "keep the raw identified_map value type: only treat value == '' (a str) as placeholder; a non-str value (None/number/list) means keep SPEAKER_xx"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "start_line": 238,
+      "end_line": 238,
+      "category": "bug",
+      "severity": "medium",
+      "content": "recording.participants = participants_from_segments(segments) replaces the whole field. The v1 upload API accepts a caller-supplied participants field (src/api/api_v1.py:5045, 5125) independent of diarization, so automatic naming of one speaker erases uploader-supplied attendees. Merge the new real names into the existing participants and keep the column limit.",
+      "suggestion_code": "existing = clean_participants(recording.participants) or ''\nnames = [n.strip() for n in existing.split(',') if n.strip()]\nnames += [n for n in existing_names_from(segments) if n not in names]\nrecording.participants = join_participants(names)"
+    },
+    {
+      "path": "src/services/auto_speaker_naming.py",
+      "start_line": 271,
+      "end_line": 273,
+      "category": "bug",
+      "severity": "medium",
+      "content": "_eligible()/_owner_if_admin() opened a read transaction (db.session.get User) that stays open during the LLM call in identify_speakers_from_transcript(). On PostgreSQL an idle_in_transaction_session_timeout can drop the connection during the call, losing the marker/rename and letting a rerun call the model again. End the read transaction before the external call, like the title/summary pipeline (_end_transaction_before_external_call).",
+      "suggestion_code": "from src.tasks.processing import _end_transaction_before_external_call\n_end_transaction_before_external_call(recording)\n(and reload recording after the call before writing)"
+    },
+    {
+      "path": "src/services/oss_import_ledger.py",
+      "start_line": 192,
+      "end_line": 195,
+      "category": "bug",
+      "severity": "medium",
+      "content": "claim_row reads the row, sees an expired 'importing' placeholder, then issues a conditional UPDATE on (id, status, attempts) only. A heartbeat renewal of the same holder changes only updated_at (attempts unchanged), so the scheduled claim can take over a just-renewed manual import and consume another attempt; the manual import loses its claim. Include the expiry predicate in the conditional UPDATE when taking over an 'importing' row (updated_at <= now - timeout).",
+      "suggestion_code": "if row.status == 'importing' and row.updated_at is not None:\n    claim = claim.filter(OssAutoImportObject.updated_at <= now - timedelta(seconds=timeout_seconds))"
+    },
+    {
+      "path": "src/services/scheduled_oss_autosummary.py",
+      "start_line": 195,
+      "end_line": 195,
+      "category": "bug",
+      "severity": "medium",
+      "content": "_import_skip accepts keys that oss_import._validate_key always rejects (e.g. a key containing a backslash or a '..' path segment). They fail in _import_one before claim_row, never reach the attempts cap, and because candidates are sorted oldest-first they can fill the per-run batch on every pass until they age out (indefinitely with MAX_AGE_HOURS <= 0). Reuse oss_import._validate_key(key, config) before sorting/taking the limit.",
+      "suggestion_code": "if not key or key.endswith('/') or oss_import._validate_key(key, config):\n    return True"
+    },
+    {
+      "path": "src/services/scheduled_oss_autosummary.py",
+      "start_line": 240,
+      "end_line": 246,
+      "category": "bug",
+      "severity": "low",
+      "content": "A successful ledger recovery returns {'status': 'imported', 'already_imported': True, 'recording_id': ...}; _count_import_results counts only status=='imported' and not already_imported as imported, and the error_code check fails, so it falls into failed += 1 though no import failed and no new recording was created. Count recovered imports as skipped.",
+      "suggestion_code": "if result.get('status') == 'imported':\n    if result.get('already_imported'): skipped += 1\n    else: imported += 1\nelif result.get('error_code') in _SKIPPED_CODES: skipped += 1\nelse: failed += 1"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "start_line": 821,
+      "end_line": 823,
+      "category": "bug",
+      "severity": "medium",
+      "content": "If the text model is disabled after a catch-up was queued, generate_summary_only_task writes '[Summary skipped: OpenRouter client not configured]' and still calls finish_processing(catch_up=True), which rewrites export and Inquire, and returns as success. AC-4 says a catch-up failure must run no finishing side effects. For catch_up, signal a failure (SummaryStepFailed) instead of running finish_processing so the queue settles the recording without export/Inquire.",
+      "suggestion_code": "if not llm_config.is_configured('text'):\n    if catch_up:\n        raise SummaryStepFailed('OpenRouter client not configured')\n    ...existing manual / after_transcription handling"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "start_line": 845,
+      "end_line": 849,
+      "category": "bug",
+      "severity": "medium",
+      "content": "The scheduler's needs_summary_condition accepts a non-blank plain-text transcript shorter than 10 chars; generate_summary_only_task then writes '[Summary skipped due to short transcription]' and calls finish_processing(catch_up=True), rewriting export and Inquire for a no-op, and the marker is in SUMMARY_NEEDS_PREFIXES so it will be retried until the attempt cap. Decide explicitly whether short transcripts are ineligible (filter them out in _catch_up_candidates) or count as failed attempts, and do not run finishing side effects for a skipped catch-up.",
+      "suggestion_code": "in _catch_up_candidates add db.func.length(db.func.trim(Recording.transcription)) >= 10, or in generate_summary_only_task with catch_up on short transcription raise SummaryStepFailed instead of finish_processing(catch_up=True)"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "start_line": 1003,
+      "end_line": 1005,
+      "category": "bug",
+      "severity": "medium",
+      "content": "Catch-up failures raised outside the summary task's SummaryStepFailed handler are stored as recording.summary = format_error_for_storage(error_str) = 'ERROR_JSON:{...}'. SUMMARY_NEEDS_PREFIXES has no 'ERROR_JSON:' entry, so needs_summary_condition no longer matches and the scheduler never retries the recording, even with attempts remaining. Keep the failure visible but store a form the scheduler recognizes (e.g. '[Summary generation failed: ...]').",
+      "suggestion_code": "elif job_type in ('summarize', 'reprocess_summary'):\n    recording.summary = (f'[Summary generation failed: {error_str}]' if catch_up else format_error_for_storage(error_str))"
+    },
+    {
+      "path": "src/services/scheduled_oss_autosummary.py",
+      "start_line": 264,
+      "end_line": 264,
+      "category": "security",
+      "severity": "medium",
+      "content": "With LOG_LEVEL=DEBUG the scheduled scan inherits botocore endpoint logging (botocore/endpoint.py:270 'Sending http request: %s' with AWSPreparedRequest url+headers), which can include the inbox prefix, object keys and the signed Authorization header (credential identifier), and the shared ingestion path logs the original filename at DEBUG. Suppress or redact botocore/boto3 DEBUG records during the scheduled import (and its transfer threads) and add a DEBUG-level regression test. Note: pre-existing for manual imports; the scheduled path now runs it periodically unattended.",
+      "suggestion_code": "wrap the S3 calls in a context-local filter for logger 'botocore'/'boto3' that drops DEBUG records while the scheduled import runs"
+    },
+    {
+      "path": "src/services/summary_log_quiet.py",
+      "start_line": 32,
+      "end_line": 34,
+      "category": "security",
+      "severity": "medium",
+      "content": "Quiet summaries still log the full auto-export path at DEBUG: file_exporter.py:736 `logger.debug(f\"Exported recording {recording_id} to {filepath}\")`. The filename can embed {{title}} or {{filename}}. (file_exporter logger is pinned to INFO at line 26, so the DEBUG line is not emitted at default; it is emitted only if that logger level is lowered.) Apply loggable_path(filepath, recording_id) there too so no filename can reach the log, matching the INFO line.",
+      "suggestion_code": "logger.debug(f\"Exported recording {recording_id} to {loggable_path(filepath, recording_id)}\")"
+    },
+    {
+      "path": "src/utils/error_text.py",
+      "start_line": 92,
+      "end_line": 97,
+      "category": "security",
+      "severity": "medium",
+      "content": "In quiet mode log_failure suppresses the full DEBUG record, but the metadata line still runs and describe_error emits a provider-supplied error.code verbatim when it matches [A-Za-z0-9_.-]{1,64}. A provider can echo a transcript word or speaker name into code. In quiet mode emit only class/provider/status/length (or an allowlisted code) on the metadata line.",
+      "suggestion_code": "if is_quiet():\n    logger.log(level, f\"{message}: {describe_error_without_freeform_code(error)}\", stacklevel=2)\n    return"
+    },
+    {
+      "path": "src/services/speaker_identification.py",
+      "start_line": 253,
+      "end_line": 254,
+      "category": "security",
+      "severity": "medium",
+      "content": "The empty-reply refusal/tool-call DEBUG diagnostics (src/services/llm.py:416-420) are emitted inside call_llm_completion, not in this module; the quiet scope entered for auto naming (see the auto_speaker_naming finding) must also cover them via summary_log_quiet's filter. This is the same gap as the auto-naming quiet scope, recorded here for the schema-mode/JSON-object call paths. (Merged into the auto-naming quiet finding; listed so the reviewer record is complete.)",
+      "suggestion_code": "covered by wrapping identify_speakers_from_transcript in summary_log_quiet.quiet_summary_logs()"
+    },
+    {
+      "path": "src/tasks/processing.py",
+      "start_line": 828,
+      "end_line": 829,
+      "category": "bug",
+      "severity": "medium",
+      "content": "`if not catch_up: recording.status = 'SUMMARIZING'` does not prevent the queue from setting SUMMARIZING: job_queue.enqueue sets recording.status = 'SUMMARIZING' for every SUMMARY_JOBS job (src/services/job_queue.py:1555) before the worker starts. A catch-up recording therefore shows SUMMARIZING from enqueue until the catch-up finishes, although it was already COMPLETED. The T04 test test_a1 asserts SUMMARIZING right after queue_catch_up_summary, so the current contract expects it; decide whether the queue should leave the status unchanged for catch_up (e.g. keep COMPLETED while waiting) and keep the status consistent across enqueue/worker.",
+      "suggestion_code": "in job_queue.enqueue: elif job_type in SUMMARY_JOBS and not is_catch_up(params): recording.status = 'SUMMARIZING'"
+    },
+    {
+      "path": "src/services/job_queue.py",
+      "start_line": 1261,
+      "end_line": 1276,
+      "category": "bug",
+      "severity": "medium",
+      "content": "A transcript edit saved while a catch-up runs is deferred because the recording is SUMMARIZING; generate_summary_only_task clears the deferred request at start (it read the transcript after the earlier commit, so the edit is usually included), but the catch-up success path skips run_deferred_follow_up_summary() (finish_processing returns early for catch_up). The deferred request stays pending until some later finish_processing. After the catch-up job is marked terminal and its slot released, dispatch a pending deferred follow-up separately (best-effort).",
+      "suggestion_code": "after _run_claimed_job marks a catch_up job completed, call reprocessing.run_deferred_follow_up_summary(recording_id) in a try/except"
+    },
+    {
+      "path": "tests/auto_speaker_naming_support.py",
+      "start_line": 45,
+      "end_line": 46,
+      "category": "test",
+      "severity": "medium",
+      "content": "The world fixture overwrites SystemSetting scheduled_oss_autosummary_since unconditionally and teardown always deletes the row; on the shared test DB a pre-existing baseline is erased rather than restored. Snapshot the previous value and restore it (delete only if it did not exist before).",
+      "suggestion_code": "previous = SystemSetting.query.filter_by(key=SINCE_KEY).first(); teardown: restore previous.value or delete if absent"
+    },
+    {
+      "path": "tests/auto_speaker_naming_support.py",
+      "start_line": 43,
+      "end_line": 44,
+      "category": "test",
+      "severity": "medium",
+      "content": "The fixture commits both users before registering their ids: made['users'].extend([...]) happens only inside _rec, so a test that never calls _rec (or whose first insert fails) leaks both users into the shared DB. Register both ids right after the commit and remove the extend in _rec.",
+      "suggestion_code": "made['users'].extend([admin.id, plain.id]) after db.session.commit()"
+    },
+    {
+      "path": "tests/t04_fixes_support.py",
+      "start_line": 45,
+      "end_line": 51,
+      "category": "test",
+      "severity": "medium",
+      "content": "world teardown deletes global SystemSetting rows it may not have created (e.g. disable_auto_summarization via made['settings']) instead of restoring previous values, and deletes OssAutoImportObject rows matching made['keys'] across all buckets/ETags (the age-window tests register synthetic listing keys without ledger rows). Snapshot and restore settings, and delete only ledger rows inserted by the test by primary key.",
+      "suggestion_code": "snapshot {key: (exists, value)} before set; restore on teardown; track inserted ledger row ids and delete by id"
+    },
+    {
+      "path": "tests/auto_speaker_naming_support.py",
+      "start_line": 96,
+      "end_line": 98,
+      "category": "test",
+      "severity": "low",
+      "content": "_answer(mapping) returns dict(mapping); with mapping=None (test_empty_answer_renames_nobody_and_writes_the_marker parametrized answer=None) dict(None) raises TypeError inside the fake, so the None case passes through auto_speaker_naming's outer exception handler instead of exercising 'the identifier returned None'. Preserve None as the fake's return value.",
+      "suggestion_code": "return None if mapping is None else dict(mapping)"
+    },
+    {
+      "path": "tests/t04_fixes_support.py",
+      "start_line": 12,
+      "end_line": 12,
+      "category": "maintainability",
+      "severity": "low",
+      "content": "`from unittest.mock import patch` is never used in this fixture module; remove it.",
+      "suggestion_code": "remove the unused import"
+    },
+    {
+      "path": "tests/t04_fixes_support.py",
+      "start_line": 91,
+      "end_line": 92,
+      "category": "maintainability",
+      "severity": "low",
+      "content": "_params and its `import json` are unused by any test importing this module; remove them.",
+      "suggestion_code": "remove _params and json import"
+    }
+  ]
+}

@@ -95,6 +95,35 @@ def needs_summary_condition():
     )
 
 
+def summary_missing(recording):
+    """Valid transcript and no usable summary, whatever the status.
+
+    The summary half of needs_summary_condition, for a catch-up worker whose
+    own job already set the recording SUMMARIZING (L3).
+    """
+    from src.utils.error_formatting import is_transcription_error
+    if recording is None:
+        return False
+    transcription = recording.transcription
+    if not isinstance(transcription, str) or not transcription.strip() \
+            or is_transcription_error(transcription):
+        return False
+    summary = recording.summary or ''
+    return not summary.strip() or summary.lstrip().startswith(tuple(SUMMARY_NEEDS_PREFIXES))
+
+
+def needs_summary(recording):
+    """The Python form of needs_summary_condition for a loaded recording row.
+
+    Used under a recording row lock by the scheduled catch-up (L2): the row
+    read before the lock may be stale.
+    """
+    from src.models.recording_status import IN_PROGRESS_STATUSES
+    if recording is None or recording.status in IN_PROGRESS_STATUSES:
+        return False
+    return summary_missing(recording)
+
+
 def needs_speakers_condition():
     """Idle recordings whose transcript still carries SPEAKER_ labels."""
     return db.and_(

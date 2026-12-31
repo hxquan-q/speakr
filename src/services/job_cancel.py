@@ -178,9 +178,17 @@ def settle_recording(recording, job, ran):
         _restore_snapshot(recording, state)
         return 'restored'
 
+    if _is_catch_up(job):
+        # M10: a canceled catch-up keeps COMPLETED and its completed_at; an
+        # empty '[]' transcript or no transcript is left as it is, too.
+        if recording.status != 'COMPLETED':
+            restore_status(recording, 'COMPLETED')
+        return 'kept'
+
     if _has_transcript(recording):
         if recording.status != 'COMPLETED':
-            if (ran and job.job_type in _TRANSCRIPTION_SIDE) or _is_auto_summary(job):
+            if (ran and job.job_type in _TRANSCRIPTION_SIDE
+                    or (_is_auto_summary(job) and not _is_catch_up(job))):
                 # The transcript of this run is complete: the steps that
                 # follow COMPLETED run (shares, export, Inquire chunks), the
                 # LLM steps do not. The summary after a transcript is the
@@ -215,6 +223,17 @@ def _is_auto_summary(job):
     except (TypeError, ValueError):
         params = {}
     return is_auto_summary(job.job_type, params)
+
+
+def _is_catch_up(job):
+    """A scheduled catch-up summary (AC-4): its cancel keeps COMPLETED and
+    runs no finishing step."""
+    from src.services.job_queue import is_catch_up
+    try:
+        params = json.loads(job.params) if getattr(job, 'params', None) else {}
+    except (TypeError, ValueError):
+        params = {}
+    return is_catch_up(params)
 
 
 def _cancel_dependents(parent):
@@ -374,7 +393,8 @@ def finish_canceled_job(job_id, recording_id, loaded_created_at=None, job_create
             recording = db.session.get(Recording, recording_id)
             if recording is not None and recording.status in JOB_HELD_STATUSES:
                 _settle_by_transcript(recording, this_run=(view.job_type in _TRANSCRIPTION_SIDE
-                                                           or _is_auto_summary(view)))
+                                                           or (_is_auto_summary(view)
+                                                               and not _is_catch_up(view))))
             if recording is not None:
                 from src.services.reprocessing import clear_deferred_follow_up_summary
                 clear_deferred_follow_up_summary(recording)
